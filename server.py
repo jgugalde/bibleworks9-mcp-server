@@ -224,7 +224,8 @@ mcp.tool()(bw_search)
 
 @mcp.tool()
 def bw_list_versions() -> dict:
-    """List all versions installed in this copy of BibleWorks with their codes: about 40
+    """List the BibleWorks 9 version codes the server knows (a full installation; codes for
+    modules this copy lacks are refused by BibleWorks), with their names: about 40
     English Bibles plus English Peshitta and other English texts, 11 Spanish Bibles, 37 Greek
     texts (NA27, LXX, Majority/Byzantine, TR editions, Westcott-Hort, Tischendorf, Tregelles,
     von Soden, morphology editions, Apostolic Fathers, Josephus, Philo), 27 Hebrew/Aramaic/

@@ -67,6 +67,13 @@ this order as the fallback.
   every BibleWorks dialog it saw, which cancelled copies at random points. The server now
   leaves all windows alone during a copy except the transfer prompt, and never closes a window
   whose only button is Cancel.
+- **Copying a results list runs at about 50 references a second**, behind a "BibleWorks List
+  Copy" window whose only button is Cancel. The server waits while that window is open (up to
+  `BW_COPY_MAX_WAIT`), presses Cancel if it gives up, and does not copy lists above
+  `max_results` (2000) at all.
+- **The user's clipboard is saved in full before a copy and restored after it:** every format
+  is copied as raw memory (`GetClipboardDataHandle` + `GetGlobalMemory`) except GDI-handle
+  formats, which Windows rebuilds from `CF_DIB`.
 - The server reads the clipboard once, after its change counter has been still for 1.2 s,
   without opening it in the meantime. Verse copies are checked against the hit count and
   copied once more if lines are missing; the RTF copy is used if it is more complete.
@@ -75,6 +82,12 @@ this order as the fallback.
   and reads the Browse header (chapter, verse) after each step; when BibleWorks lands
   somewhere other than the verse asked for, or says it can't find it, that chapter has
   ended.
+- References: the command line only takes English book names, whatever the version, so
+  `books.py` translates Spanish names (`Juan 3:16` → `Joh 3:16`). In one-chapter books
+  (Obadiah, Philemon, 2-3 John, Jude) a bare number is a verse, as BibleWorks reads it.
+- A finished search shows "N verses, N forms, N hits" or "No Matches in Specified Range" in
+  the status bar; a large search first shows an in-between text, so only those two forms
+  count as finished.
 - Copy settings are per menu item (Copy Format Options). Saving one item's dialog changed
   another item's reference format once; check both after editing.
 

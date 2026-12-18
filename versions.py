@@ -1,4 +1,9 @@
-"""Version codes installed in this copy of BibleWorks 9 (read from its version menu)."""
+"""Version codes of BibleWorks 9, as read from the version menu of a full installation.
+
+This is a fixed table, not read from your copy at run time: a code for a module you don't
+own is simply refused by BibleWorks (bw_set_version reports it). Add codes here if you have
+modules that are not listed.
+"""
 
 ENGLISH_BIBLES = {
     "asv": "American Standard Version (1901)",

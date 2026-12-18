@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.1 — 2026-12-18
+
+Documentation for the public release.
+
+- README rewritten for new users: what the server does, requirements, step-by-step
+  installation (with or without Git), the BibleWorks settings it needs, adding it to Claude,
+  tools and parameters, search syntax, versions and groups, configuration variables,
+  limitations, troubleshooting and testing.
+- MIT license added.
+- User guide: Spanish book names and one-chapter books, the 2,000-verse limit, clipboard
+  safety; corrected the note on grammar searches (Greek parsing codes only).
+- `bw_list_versions` and `versions.py` now say the list comes from a full BibleWorks 9
+  installation; codes for modules you don't own are refused by BibleWorks.
+
 ## 1.4.0 — 2026-12-18
 
 Robustness and clipboard (new `test_robust.py`, run with `run_robust.bat`: 8 of 8).

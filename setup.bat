@@ -22,8 +22,9 @@ if errorlevel 1 (
 
 echo.
 echo Done. Next:
-echo   1. With BibleWorks 9 open, test it:  .venv\Scripts\python test_bw.py
-echo   2. Add the lines below to Claude's config (Claude: Settings, Developer, Edit Config):
+echo   1. With BibleWorks 9 open, test it: double-click run_tests.bat
+echo   2. Add the lines below to Claude's config, claude_desktop_config.json
+echo      (Claude: Settings, Developer or Local MCP servers, Edit Config; see README step 5):
 echo.
 .venv\Scripts\python print_config.py
 echo.
