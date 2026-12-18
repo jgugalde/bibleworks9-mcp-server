@@ -13,6 +13,8 @@ BibleWorks 9 must be open while you use it.
 
 ## What you can ask Claude
 
+**See the [user guide](docs/USER_GUIDE.md) for everyday use: what to ask, tips and fixes.**
+
 With BibleWorks open, in a chat in the Claude desktop app:
 
 - "Search BibleWorks for ἀγάπη in BNM and list the references."
@@ -156,6 +158,7 @@ Set once in BibleWorks (search panel → Copy ▾ → Copy Format Options):
 | `test_bw.py` | End-to-end checks against a running BibleWorks |
 | `diag_copy.py` | One-off clipboard diagnostic used to find the copy problem |
 | `setup.bat`, `print_config.py`, `requirements.txt` | Setup |
+| `docs/USER_GUIDE.md` | Everyday use: what to ask Claude, tips, troubleshooting |
 | `docs/DEVELOPMENT.md` | How BibleWorks 9 is driven, and what was learned building this |
 
 ## Legal
