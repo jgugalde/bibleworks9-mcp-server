@@ -1,0 +1,12 @@
+# Python environment and caches
+.venv/
+__pycache__/
+*.pyc
+
+# Output of the test and diagnostic scripts (contains copyrighted Bible text)
+test_output.txt
+inspect_output.txt
+diag_output.txt
+
+# Packaged copies
+*.zip

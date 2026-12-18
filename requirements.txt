@@ -1,0 +1,4 @@
+mcp>=1.2.0,<2
+pywinauto>=0.6.8
+pywin32>=306
+psutil>=5.9

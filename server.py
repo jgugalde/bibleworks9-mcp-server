@@ -1,0 +1,353 @@
+"""MCP server that lets Claude use BibleWorks 9 on this computer.
+
+Run by the Claude desktop app over stdio. BibleWorks 9 must be open.
+Nothing may be printed to stdout except MCP messages, so logs go to stderr.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import sys
+
+from mcp.server.fastmcp import FastMCP
+
+logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+import bw_driver  # noqa: E402
+import bwgreek  # noqa: E402
+import translit  # noqa: E402
+import versions  # noqa: E402
+from bw_driver import BW, BWError, truncate  # noqa: E402
+
+mcp = FastMCP(
+    "bibleworks",
+    instructions=(
+        "Tools for BibleWorks 9, running on the user's Windows computer. They drive the real "
+        "program, so calls run one at a time and take a second or more. Searches use the "
+        "BibleWorks command-line syntax described in bw_search. Greek and Hebrew are typed in "
+        "BibleWorks transliteration, not Unicode; Spanish is typed normally, with accents. "
+        "Results come back as Unicode text."
+    ),
+)
+
+SYNTAX_HELP = """
+BibleWorks command-line syntax (the `query` text):
+  .word1 word2       verses containing all the words (AND)
+  /word1 word2       verses containing any of the words (OR)
+  'a phrase          verses containing the exact phrase
+  *  ?               wildcards: any letters / one letter, e.g. .dik*
+  Morphology searches use BibleWorks' @ parsing codes in a tagged version (BNM, WTM), the same
+  codes shown after each word in the Browse window (e.g. @nnfsc). One published example:
+  ;o *@n* *3 !o *@a* =gcn  (articular noun followed within 1-4 words by an anarthrous
+  adjective agreeing in gender, case and number). See the BibleWorks help for the full syntax.
+Greek and Hebrew may be written in Unicode (.λόγος  .אֱלֹהִים  'ἐν ἀρχῇ); the server turns them
+  into BibleWorks transliteration, dropping accents and vowel points (searches ignore them).
+  Or type the transliteration directly:
+  Greek  a b g d e z h q i k l m n x o p r s t u f c y w, final ς = j  (θ=q χ=c ψ=y ω=w η=h)
+         e.g. .agaph*  .logoj
+  Hebrew a b g d h w z x j y k l m n s [ p c q r f v t, in reading order; final forms are
+         automatic (ח=x ט=j ע=[ צ=c שׂ=f שׁ=v), e.g. .yhwh (5195 verses in WTT)  .alhym
+  Use a Greek version (bnt, bnm, byz, lxt ...) for Greek and a Hebrew one (wtt, wtm ...) for
+  Hebrew; morphology editions (bnm, wtm, ...) also accept @ parsing codes.
+Version codes: any version installed in BibleWorks, e.g. kjv nkj esv nas nau niv nrs nlt net
+  (English), bnm bgt bnt (Greek), wtm (Hebrew). bw_list_versions lists all ~70 installed here.
+Spanish versions installed here: r60 (Reina-Valera 1960), r95 (Reina-Valera 1995), rva
+  (Reina-Valera Actualizada 1989), srv (Reina-Valera 1909), rvg (Reina Valera Gómez), lba
+  (La Biblia de las Américas), nbh (Nueva Biblia de los Hispanos), nvi (Nueva Versión
+  Internacional), cab (Castilian), bnp (La Biblia de Nuestro Pueblo), per (Biblia del Peregrino).
+  Spanish searches must spell accents and ñ exactly: .corazón  .Señor  'el reino de Dios
+  (".corazon" is not found). When unsure of an accent use a wildcard: .coraz?n  .coraz*
+"""
+
+_SPANISH = {"r60", "r95", "rva", "srv", "rvg", "lba", "nbh", "nvi", "cab", "bnp", "per"}
+
+
+def _fail(exc: Exception) -> dict:
+    if isinstance(exc, BWError):
+        return {"ok": False, "error": str(exc)}
+    logging.exception("unexpected error")
+    return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _counts(status: str) -> dict:
+    out = {}
+    for key in ("verses", "forms", "hits"):
+        m = re.search(rf"(\d[\d,]*)\s+{key[:-1]}s?\b", status)
+        if m:
+            out[key] = int(m.group(1).replace(",", ""))
+    return out
+
+
+@mcp.tool()
+def bw_status() -> dict:
+    """Check that BibleWorks 9 is open and report its status bar and the Browse window's
+    current reference and version."""
+    try:
+        return {"ok": True, **BW.status()}
+    except Exception as exc:
+        return _fail(exc)
+
+
+def bw_search(query: str, version: str = "", include_text: bool = False, max_chars: int = 30000) -> dict:
+    try:
+        notes = []
+        warnings = []
+        if version:
+            switched = BW.set_version(version)
+            notes += switched["notes"]
+            if switched.get("warning"):
+                warnings.append(switched["warning"])
+        typed = translit.to_bibleworks(query)
+        result = BW.run_command(typed, wait_for_status=True)
+        notes += result["notes"]
+        if typed != query:
+            notes.append(f"Typed as BibleWorks transliteration: {typed}")
+        if result.get("bibleworks_message"):
+            error = {"ok": False, "query": query, "error": "BibleWorks: " + result["bibleworks_message"]}
+            if "cannot be found" in result["bibleworks_message"] and (
+                version.strip().lower() in _SPANISH or BW.search_version().strip().lower() in _SPANISH
+            ):
+                error["hint"] = (
+                    "Spanish searches need exact accents and ñ (corazón, Señor, también). "
+                    "Retry with the accents, or replace the uncertain letter with ? (.coraz?n) "
+                    "or end the word with * (.coraz*)."
+                )
+            return error
+        counts = _counts(result["status_bar"])
+        out = {
+            "ok": True,
+            "query": query,
+            "status_bar": result["status_bar"],
+            "counts": counts,
+            "search_version": BW.search_version(),
+            "notes": notes,
+        }
+        if warnings:
+            out["version_warning"] = warnings[0]
+        if counts.get("verses") == 0:
+            out["references"] = ""
+            return out
+        out["references"] = truncate(BW.copy_from_menu("copy verse list (no text)", False).strip(), max_chars)
+        if include_text:
+            out["text"] = truncate(BW.copy_verses_with_text(counts.get("verses")).strip(), max_chars)
+        if result["status_changed"] is False:
+            out["warning"] = "The status bar did not change; these may be the previous search's results."
+        return out
+    except Exception as exc:
+        return _fail(exc)
+
+
+bw_search.__doc__ = """Run a BibleWorks search and return the hit counts and the matching references.
+
+Args:
+    query: command-line search text, e.g. ".agaph*", "'love one another", ".corazón".
+    version: optional search version code to switch to first (e.g. "bnm", "nkj", "wtm", "r60").
+    include_text: also return the full text of every matching verse (Unicode).
+    max_chars: cut long text at this length.
+""" + SYNTAX_HELP
+mcp.tool()(bw_search)
+
+
+@mcp.tool()
+def bw_list_versions() -> dict:
+    """List all versions installed in this copy of BibleWorks with their codes: about 40
+    English Bibles plus English Peshitta and other English texts, 11 Spanish Bibles, 37 Greek
+    texts (NA27, LXX, Majority/Byzantine, TR editions, Westcott-Hort, Tischendorf, Tregelles,
+    von Soden, morphology editions, Apostolic Fathers, Josephus, Philo), 27 Hebrew/Aramaic/
+    Syriac texts (Leningrad WTT, Westminster WTM, Targums, Peshitta, Old Syriac, Qumran,
+    Hebrew NTs), 7 Latin texts, and Greek manuscript transcriptions (Sinaiticus, Vaticanus,
+    Alexandrinus, Bezae ...). Also lists the groups bw_search_versions accepts."""
+    return {"ok": True, "versions": versions.summary()}
+
+
+def _resolve_versions(spec: str) -> list[str]:
+    spec = spec.strip().lower()
+    if spec in versions.GROUPS:
+        return list(versions.GROUPS[spec])
+    codes = [c for c in spec.replace(",", " ").split() if c]
+    out: list[str] = []
+    for code in codes:
+        out.extend(versions.GROUPS.get(code, [code]))
+    return list(dict.fromkeys(out))
+
+
+@mcp.tool()
+def bw_search_versions(
+    query: str,
+    versions_to_search: str = "english_major",
+    include_references: bool = True,
+    include_text: bool = False,
+    max_versions: int = 15,
+    max_chars: int = 40000,
+) -> dict:
+    """Run the same search in several versions and compare the hits, e.g. how often
+    'everlasting life' appears in KJV, NKJ, ESV, NIV and NLT.
+
+    Args:
+        query: command-line search text, as for bw_search (e.g. "'everlasting life", ".grace").
+        versions_to_search: a group name or version codes separated by commas or spaces
+            ("kjv, esv, niv, r60"). Groups: english_major, english_formal, english_dynamic,
+            english_historic, english_catholic, english_jewish, english_all, spanish_all,
+            greek_nt (14 NT editions), greek_nt_critical, greek_nt_tr_byzantine,
+            greek_morphology, lxx, greek_other, hebrew_ot, hebrew_nt, targums, syriac,
+            qumran, latin, manuscripts. Use groups of one language: a Greek search only
+            makes sense in Greek versions.
+        include_references: return each version's list of matching references.
+        include_text: also return each version's verse text (long; use for a few versions).
+        max_versions: safety limit; each version takes about 3-5 seconds.
+    Afterwards BibleWorks is switched back to the search version it started with.
+    """
+    try:
+        codes = _resolve_versions(versions_to_search)
+        skipped = codes[max_versions:]
+        codes = codes[:max_versions]
+        start_version = BW.search_version().strip()
+        typed = translit.to_bibleworks(query)
+        rows = []
+        budget = max_chars
+        for code in codes:
+            row: dict = {"version": code, "name": versions.ALL.get(code, "")}
+            switched = BW.set_version(code)
+            if switched.get("warning"):
+                row["error"] = switched["warning"]
+                rows.append(row)
+                continue
+            result = BW.run_command(typed, wait_for_status=True, timeout=5.0)
+            if result.get("bibleworks_message"):
+                row["counts"] = {"verses": 0}
+                row["message"] = result["bibleworks_message"]
+                rows.append(row)
+                continue
+            row["status_bar"] = result["status_bar"]
+            row["counts"] = _counts(result["status_bar"])
+            if row["counts"].get("verses") and (include_references or include_text) and budget > 0:
+                if include_references:
+                    refs = BW.copy_from_menu("copy verse list (no text)", False).strip()
+                    row["references"] = truncate(refs, budget)
+                    budget -= len(refs)
+                if include_text and budget > 0:
+                    text = BW.copy_verses_with_text(row["counts"].get("verses")).strip()
+                    row["text"] = truncate(text, budget)
+                    budget -= len(text)
+            rows.append(row)
+        if start_version:
+            BW.set_version(start_version)
+        out = {
+            "ok": True,
+            "query": query,
+            "typed_as": typed,
+            "summary": {r["version"]: r.get("counts", {}).get("verses") for r in rows},
+            "results": rows,
+        }
+        if skipped:
+            out["not_searched"] = skipped
+            out["note"] = f"Stopped at max_versions={max_versions}; raise it to search the rest."
+        if budget <= 0:
+            out["note_text"] = "Output reached max_chars; later versions have counts only."
+        return out
+    except Exception as exc:
+        return _fail(exc)
+
+
+@mcp.tool()
+def bw_results_text(max_chars: int = 30000) -> dict:
+    """Return the full text (Unicode) of every verse in the current search results list,
+    in the search version."""
+    try:
+        expected = _counts(BW.status_text()).get("verses")
+        return {"ok": True, "text": truncate(BW.copy_verses_with_text(expected).strip(), max_chars)}
+    except Exception as exc:
+        return _fail(exc)
+
+
+@mcp.tool()
+def bw_set_version(version: str) -> dict:
+    """Switch BibleWorks' search version, e.g. "bnm" (Greek NT with morphology), "wtm"
+    (Hebrew OT with morphology), "nkj", "esv", "lxt"."""
+    try:
+        result = BW.set_version(version)
+        return {"ok": "warning" not in result, **result, "browse_header": BW.browse_header()}
+    except Exception as exc:
+        return _fail(exc)
+
+
+@mcp.tool()
+def bw_goto(reference: str, version: str = "", max_chars: int = 20000) -> dict:
+    """Show a passage in the Browse window and return its text (Unicode).
+
+    In a morphology version such as BNM each word comes with its lemma and parsing code.
+
+    Args:
+        reference: e.g. "Joh 3:16", "Rom 8", "Gen 1:1".
+        version: optional version code to switch to first.
+    """
+    try:
+        version_warning = None
+        if version:
+            version_warning = BW.set_version(version).get("warning")
+        result = BW.run_command(reference.strip(), wait_for_status=False)
+        if result.get("bibleworks_message"):
+            return {"ok": False, "reference": reference, "error": "BibleWorks: " + result["bibleworks_message"]}
+        out = {"ok": True, "reference": reference, "browse_header": BW.browse_header(), "notes": result["notes"]}
+        if version_warning:
+            out["version_warning"] = version_warning
+        out["text"] = truncate(BW.copy_from_menu("copy browse window verses", True).strip(), max_chars)
+        return out
+    except Exception as exc:
+        return _fail(exc)
+
+
+@mcp.tool()
+def bw_command(command: str, wait_for_search: bool = False) -> dict:
+    """Send any line to the BibleWorks command line and press Enter.
+
+    Use for things the other tools don't cover, e.g. "p nas bgt" to open a parallel
+    versions window. Set wait_for_search when the command is a search."""
+    try:
+        return {"ok": True, **BW.run_command(command, wait_for_status=wait_for_search)}
+    except Exception as exc:
+        return _fail(exc)
+
+
+@mcp.tool()
+def bw_analysis(max_chars: int = 20000) -> dict:
+    """Read what the Analysis pane shows now: parsing and lexicon entries for the word the
+    mouse last rested on in the Browse window, with Greek converted from BibleWorks' font
+    to Unicode. The server can't point at a word itself yet, so this reads whatever word
+    the user last hovered over."""
+    try:
+        result = BW.read_analysis()
+        result["text"] = truncate(result["text"], max_chars)
+        return {"ok": True, **result}
+    except Exception as exc:
+        return _fail(exc)
+
+
+@mcp.tool()
+def bw_transliterate(text: str) -> dict:
+    """Show how Greek or Hebrew in Unicode is typed into BibleWorks' command line
+    (e.g. λόγος -> logoj, אֱלֹהִים -> alhym)."""
+    return {"ok": True, "bibleworks": translit.to_bibleworks(text)}
+
+
+@mcp.tool()
+def bw_convert_greek(text: str) -> dict:
+    """Convert text in BibleWorks' legacy Greek font encoding (e.g. "o[j", "avga,ph") to
+    Unicode Greek."""
+    return {"ok": True, "text": bwgreek.bw_to_unicode(text)}
+
+
+@mcp.tool()
+def bw_inspect() -> dict:
+    """List BibleWorks' windows and controls. For fixing the server when a tool can't
+    find part of the BibleWorks window."""
+    try:
+        return {"ok": True, "report": BW.inspect()}
+    except Exception as exc:
+        return _fail(exc)
+
+
+if __name__ == "__main__":
+    logging.info("BibleWorks MCP server starting (looking for %s)", bw_driver.EXE_NAME)
+    mcp.run()

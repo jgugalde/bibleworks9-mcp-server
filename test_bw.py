@@ -1,0 +1,90 @@
+"""Try the BibleWorks driver without Claude. BibleWorks 9 must be open.
+
+    .venv\\Scripts\\python test_bw.py            run the checks
+    .venv\\Scripts\\python test_bw.py inspect    only list BibleWorks' controls
+
+The checks switch the search version and run two searches, as a person would.
+Everything printed is also saved to test_output.txt, and the control list to
+inspect_output.txt, in this folder.
+"""
+
+import os
+import sys
+import traceback
+
+from bw_driver import BW, BWError
+import server
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_log = open(os.path.join(HERE, "test_output.txt"), "w", encoding="utf-8")
+
+
+def say(text=""):
+    print(text)
+    _log.write(text + "\n")
+    _log.flush()
+
+
+def step(name, fn):
+    say(f"\n=== {name}")
+    try:
+        result = fn()
+        text = result if isinstance(result, str) else repr(result)
+        say(text[:1500])
+        return True
+    except BWError as exc:
+        say(f"FAILED: {exc}")
+    except Exception as exc:
+        say(f"ERROR: {type(exc).__name__}: {exc}")
+        _log.write(traceback.format_exc())
+    return False
+
+
+def write_inspect():
+    try:
+        report = BW.inspect(max_items=600)
+    except Exception as exc:
+        report = f"inspect failed: {type(exc).__name__}: {exc}\n{traceback.format_exc()}"
+    with open(os.path.join(HERE, "inspect_output.txt"), "w", encoding="utf-8") as fh:
+        fh.write(report)
+    return report
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "inspect":
+        say(write_inspect())
+        return
+    results = [
+        step("Status", BW.status),
+        step("Switch to NKJ", lambda: BW.set_version("nkj")),
+        step("Phrase search 'love one another", lambda: BW.run_command("'love one another")),
+        step("Copy reference list", lambda: BW.copy_from_menu("copy verse list (no text)", False)),
+        step("Copy verses with text (expect 12 lines)", lambda: (lambda t: f"{len([l for l in t.splitlines() if l.startswith('NKJ ')])} labelled lines\n" + t)(BW.copy_verses_with_text(12))),
+        step("Switch to BNM", lambda: BW.set_version("bnm")),
+        step("Greek search .agaph*", lambda: BW.run_command(".agaph*")),
+        step("Copy Greek reference list", lambda: BW.copy_from_menu("copy verse list (no text)", False)),
+        step("Switch to R60 (Spanish)", lambda: BW.set_version("r60")),
+        step("Spanish search .corazón", lambda: BW.run_command(".corazón")),
+        step("Copy Spanish verses with text", lambda: BW.copy_from_menu("copy verse list + text", True)[:600]),
+        step("Spanish search without accent .corazon (expect not found)", lambda: BW.run_command(".corazon")),
+        step("Spanish phrase search 'el reino de Dios", lambda: BW.run_command("'el reino de Dios")),
+        step("Switch back to BNM", lambda: BW.set_version("bnm")),
+        step("Go to John 3:16", lambda: BW.run_command("Joh 3:16", wait_for_status=False)),
+        step("Browse window text", lambda: BW.copy_from_menu("copy browse window verses", True)),
+        step("Analysis pane", BW.read_analysis),
+        step("Hebrew: switch to WTT", lambda: BW.set_version("wtt")),
+        step("Hebrew search .yhwh (expect 5195 verses)", lambda: BW.run_command(".yhwh")),
+        step("Hebrew in Unicode .אֱלֹהִים (expect 635 verses)", lambda: server.bw_search(".אֱלֹהִים", include_text=False)["status_bar"]),
+        step("Greek in Unicode .λόγος in BNM", lambda: server.bw_search(".λόγος", version="bnm")["status_bar"]),
+        step("Greek final sigma typed as s: .logos", lambda: BW.run_command(".logos")),
+        step("Greek NT editions compared: .λόγος", lambda: server.bw_search_versions(".λόγος", "bnt byz wht", include_references=False)["summary"]),
+        step("Same search in KJV, ESV and NIV: 'everlasting life",
+             lambda: server.bw_search_versions("'everlasting life", "kjv esv niv", include_references=False)["summary"]),
+    ]
+    say(f"\n{sum(results)} of {len(results)} checks passed.")
+    write_inspect()
+    say("Saved test_output.txt and inspect_output.txt.")
+
+
+if __name__ == "__main__":
+    main()
