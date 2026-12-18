@@ -82,7 +82,7 @@ default limit is 15 versions per call.
 ## Setup
 
 1. **Python 3.10 or newer.** Tested with Python 3.14 (64-bit).
-2. **Put this folder somewhere permanent**, e.g. `C:\Users\<you>\Projects\bibleworks-mcp`.
+2. **Put this folder somewhere permanent**, e.g. `C:\Users\<you>\Projects\bibleworks9-mcp-server`.
 3. **Run `setup.bat`.** It creates `.venv`, installs `requirements.txt`, and prints the
    config entry for Claude.
 4. **Test without Claude.** With BibleWorks 9 open:
@@ -97,8 +97,8 @@ default limit is 15 versions per call.
    `"mcpServers"`:
    ```json
    "bibleworks": {
-     "command": "C:\\Users\\<you>\\Projects\\bibleworks-mcp\\.venv\\Scripts\\python.exe",
-     "args": ["C:\\Users\\<you>\\Projects\\bibleworks-mcp\\server.py"]
+     "command": "C:\\Users\\<you>\\Projects\\bibleworks9-mcp-server\\.venv\\Scripts\\python.exe",
+     "args": ["C:\\Users\\<you>\\Projects\\bibleworks9-mcp-server\\server.py"]
    }
    ```
    If the file has no `"mcpServers"` section, add `"mcpServers": { … },` right after the
