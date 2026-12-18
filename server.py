@@ -272,27 +272,105 @@ def bw_set_version(version: str) -> dict:
         return _fail(exc)
 
 
+# "Rom 8:28-30", "Rom 8:38-9:2", "1 Cor 13", "Joh 3:16"
+_REFERENCE = re.compile(
+    r"^\s*(?P<book>(?:[1-3]\s*)?[^\d\s:][^\d:]*?)\s*(?P<c1>\d+)"
+    r"(?::(?P<v1>\d+))?"
+    r"(?:\s*[-\u2013\u2014]\s*(?:(?P<c2>\d+):)?(?P<v2>\d+))?\s*$"
+)
+
+
+def _parse_reference(reference: str):
+    """Split a reference into (book, c1, v1, c2, v2); None when it is not a plain reference."""
+    m = _REFERENCE.match(reference)
+    if not m:
+        return None
+    c1 = int(m["c1"])
+    v1 = int(m["v1"]) if m["v1"] else None
+    v2 = int(m["v2"]) if m["v2"] else None
+    c2 = int(m["c2"]) if m["c2"] else None
+    if v1 is None and v2 is not None:  # "Rom 8-9": whole chapters
+        c2, v2 = v2, None
+    return m["book"].strip(), c1, v1, c2, v2
+
+
+def _browse_position():
+    """(chapter, verse) shown in the Browse window, read from its header."""
+    header = BW.browse_header()
+    if len(header) >= 2 and header[-1].isdigit() and header[-2].isdigit():
+        return int(header[-2]), int(header[-1])
+    return None
+
+
+def _passage(book: str, c1: int, v1, c2, v2, max_verses: int):
+    """Copy a range verse by verse. BibleWorks' Browse copy holds one verse at a time."""
+    texts: list[str] = []
+    notes: list[str] = []
+    chapter, verse = c1, v1 or 1
+    last_chapter = c2 or c1
+    stop_verse = v2 if (c2 or c1) == last_chapter else None
+    if v1 is not None and v2 is None and c2 is None:
+        stop_verse = v1  # a single verse
+    while len(texts) < max_verses:
+        result = BW.run_command(f"{book} {chapter}:{verse}", wait_for_status=False)
+        if result.get("bibleworks_message") and not texts:
+            # Only worth reporting before anything was found; later it just marks a chapter's end.
+            notes.append(f"{book} {chapter}:{verse}: {result['bibleworks_message']}")
+        here = _browse_position()
+        if result.get("bibleworks_message") or (here is not None and here != (chapter, verse)):
+            # Past the end of the chapter (or book): go on to the next chapter if asked for.
+            if chapter < last_chapter:
+                chapter, verse = chapter + 1, 1
+                continue
+            break
+        texts.append(BW.copy_from_menu("copy browse window verses", True).strip())
+        if chapter == last_chapter and stop_verse is not None and verse >= stop_verse:
+            break
+        verse += 1
+    else:
+        notes.append(f"Stopped at max_verses={max_verses}; raise it for the rest.")
+    return texts, notes
+
+
 @mcp.tool()
-def bw_goto(reference: str, version: str = "", max_chars: int = 20000) -> dict:
+def bw_goto(reference: str, version: str = "", max_verses: int = 60, max_chars: int = 30000) -> dict:
     """Show a passage in the Browse window and return its text (Unicode).
 
+    Accepts a verse ("Joh 3:16"), a range ("Rom 8:28-30"), a range across chapters
+    ("Rom 8:38-9:2") or whole chapters ("Ps 23", "Rom 8-9"). Ranges are copied one verse at
+    a time (about 2-3 seconds per verse), up to max_verses.
     In a morphology version such as BNM each word comes with its lemma and parsing code.
 
     Args:
-        reference: e.g. "Joh 3:16", "Rom 8", "Gen 1:1".
+        reference: the passage, in any form BibleWorks accepts.
         version: optional version code to switch to first.
+        max_verses: safety limit for long passages.
     """
     try:
         version_warning = None
         if version:
             version_warning = BW.set_version(version).get("warning")
-        result = BW.run_command(reference.strip(), wait_for_status=False)
-        if result.get("bibleworks_message"):
-            return {"ok": False, "reference": reference, "error": "BibleWorks: " + result["bibleworks_message"]}
-        out = {"ok": True, "reference": reference, "browse_header": BW.browse_header(), "notes": result["notes"]}
+        parsed = _parse_reference(reference)
+        single = parsed is None or (parsed[2] is not None and parsed[3] is None and parsed[4] is None)
+        if single:
+            result = BW.run_command(reference.strip(), wait_for_status=False)
+            if result.get("bibleworks_message"):
+                return {"ok": False, "reference": reference, "error": "BibleWorks: " + result["bibleworks_message"]}
+            texts, notes = [BW.copy_from_menu("copy browse window verses", True).strip()], result["notes"]
+        else:
+            texts, notes = _passage(*parsed, max_verses=max_verses)
+            if not texts:
+                return {"ok": False, "reference": reference, "error": "No verses found. " + " ".join(notes)}
+        out = {
+            "ok": True,
+            "reference": reference,
+            "verses": len(texts),
+            "browse_header": BW.browse_header(),
+            "notes": notes,
+            "text": truncate("\n".join(texts), max_chars),
+        }
         if version_warning:
             out["version_warning"] = version_warning
-        out["text"] = truncate(BW.copy_from_menu("copy browse window verses", True).strip(), max_chars)
         return out
     except Exception as exc:
         return _fail(exc)

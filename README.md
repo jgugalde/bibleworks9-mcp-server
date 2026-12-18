@@ -37,7 +37,7 @@ With BibleWorks open, in a chat in the Claude desktop app:
 | `bw_list_versions` | Lists the ~170 installed versions and their codes, by language, plus the groups |
 | `bw_results_text` | Full text of every verse in the current results list (Unicode) |
 | `bw_set_version` | Switches the search version and checks that BibleWorks changed it |
-| `bw_goto` | Shows a passage and returns its text; morphology versions (BNM, WTM…) give lemma and parsing per word |
+| `bw_goto` | Returns a verse, a range (`Rom 8:28-30`, `Rom 8:38-9:2`) or whole chapters (`Ps 23`); morphology versions (BNM, WTM…) give lemma and parsing per word |
 | `bw_command` | Sends any other command-line text, e.g. `p nas bgt` for a parallel window |
 | `bw_analysis` | Reads the Analysis pane (parsing and lexicon entries for the word last hovered over) |
 | `bw_transliterate` | Shows how Greek or Hebrew script is typed in BibleWorks (λόγος → `logoj`) |

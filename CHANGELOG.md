@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — 2026-12-18
+
+- `bw_goto` returns whole passages: verse ranges (`Rom 8:28-30`), ranges across chapters
+  (`Rom 8:38-9:2`) and whole chapters (`Ps 23`, `Rom 8-9`). BibleWorks' Browse copy holds one
+  verse, so passages are copied verse by verse (`max_verses`, default 60). Before this, a
+  range returned only its first verse.
+
 ## 1.0.0 — 2026-12-18
 
 First working release, tested end to end with BibleWorks 9.0.005f.1 and the Claude desktop

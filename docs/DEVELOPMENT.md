@@ -66,6 +66,11 @@ this order as the fallback.
 - The server reads the clipboard once, after its change counter has been still for 1.2 s,
   without opening it in the meantime. Verse copies are checked against the hit count and
   copied once more if lines are missing; the RTF copy is used if it is more complete.
+- *Copy Browse Window Verses* copies only the verse the Browse window is on, even after
+  going to a range or a chapter. `bw_goto` therefore steps through a passage verse by verse
+  and reads the Browse header (chapter, verse) after each step; when BibleWorks lands
+  somewhere other than the verse asked for, or says it can't find it, that chapter has
+  ended.
 - Copy settings are per menu item (Copy Format Options). Saving one item's dialog changed
   another item's reference format once; check both after editing.
 

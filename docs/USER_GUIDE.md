@@ -46,7 +46,13 @@ Use the correct accents. If you are unsure of one, Claude can use a wildcard.
 ### Read a passage
 
 - "In BibleWorks, show me Romans 8:28–30 in the NAU."
+- "Show me Romans 8:38–9:2 in the ESV." (ranges can cross chapters)
+- "Give me Psalm 23 in the KJV." (whole chapters work too)
 - "Give me Genesis 1:1 in WTT, and in the LXX (LXT)."
+
+BibleWorks copies one verse at a time, so a passage takes about 2–3 seconds per verse: a
+short psalm about 15 seconds, a long chapter a minute or two. Claude stops at 60 verses
+unless you ask for more.
 
 ### Lexicon and parsing for one word
 
