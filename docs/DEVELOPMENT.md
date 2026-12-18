@@ -87,6 +87,42 @@ BibleWorks is 32-bit. The server runs on 64-bit Python and avoids calls that pas
 between processes: it uses `WM_GETTEXT`/`GetWindowText`, the clipboard, keystrokes and mouse
 clicks. `ctypes` prototypes are declared so handles are passed correctly.
 
+## Testing
+
+`test_bw.py` runs against the real program (24 checks). Results on the reference machine:
+
+| Check | Expected |
+|---|---|
+| NKJ `'love one another` | 12 verses, 3 forms, 13 hits; 12 labelled verse lines in the text copy |
+| BNM `.agaph*` | 165 verses, 18 forms, 177 hits |
+| BNM `.ἀγάπη` (Unicode, lemma search) | 106 verses, 5 forms, 116 hits |
+| BNM `.λόγος` / `.logos` | 317 verses, 8 forms, 330 hits |
+| BNT, BYZ, WHT `.λόγος` | 65 verses each |
+| R60 `.corazón` | 808 verses, 1 form, 873 hits |
+| R60 `.corazon` | "cannot be found" message, reported |
+| R60 `'el reino de Dios` | 57 verses, 4 forms, 58 hits |
+| WTT `.yhwh` | 5195 verses, 6007 hits |
+| WTT `.אֱלֹהִים` (Unicode) | 635 verses, 680 hits |
+| KJV / ESV / NIV `'everlasting life` | 11 / 1 / 1 verses |
+| Joh 3:16 after switching to BNM | Greek with lemma@parsing for each word |
+
+`diag_copy.py` records clipboard activity during one copy; it found the copy-cancelling bug.
+`test_bw.py inspect` writes the control list, the first thing to read when BibleWorks
+behaves differently.
+
+## Maintaining the server
+
+- **Claude runs the server from this folder's `.venv`.** After changing any `.py` file, fully
+  quit and reopen Claude so it starts the new code. `test_bw.py` can be run at any time
+  without restarting Claude, but not while Claude is using BibleWorks.
+- **Changing the folder:** create a fresh `.venv` with `setup.bat` (a venv records its own
+  path) and update both paths in Claude's config.
+- **Version codes** live in `versions.py`; codes and names were read from BibleWorks' version
+  menu (Browse window → version list). Add new modules there.
+- **Pure-Python parts** (`translit.py`, `bwgreek.py`, `rtf_text.py`) can be tested on any
+  machine; everything in `bw_driver.py` needs Windows and a running BibleWorks.
+- Record notable changes in `CHANGELOG.md`.
+
 ## Not possible yet
 
 - Pointing at a word in the Browse window to fill the Analysis pane: `TerClass` exposes no

@@ -11,6 +11,9 @@ works the program the way a person does: it types into BibleWorks' command line,
 search panel's Copy menu, and reads the clipboard and the program's own status labels.
 BibleWorks 9 must be open while you use it.
 
+**Status:** working. Tested with BibleWorks 9.0.005f.1, Python 3.14 (64-bit) and the Claude
+desktop app on Windows; all 24 checks in `test_bw.py` pass. See the [changelog](CHANGELOG.md).
+
 ## What you can ask Claude
 
 **See the [user guide](docs/USER_GUIDE.md) for everyday use: what to ask, tips and fixes.**
@@ -105,7 +108,11 @@ default limit is 15 versions per call.
    ```
    If the file has no `"mcpServers"` section, add `"mcpServers": { … },` right after the
    file's first `{`. `print_config.py` prints the entry with this folder's real paths.
-6. **Fully quit Claude** from the system tray and reopen it.
+   The file is usually `%APPDATA%\Claude\claude_desktop_config.json`; some installs keep it
+   under `%LOCALAPPDATA%\Claude-Data\…`. Open it from Claude's settings to be sure. Back it
+   up first: it also holds your other Claude settings.
+6. **Fully quit Claude** from the system tray and reopen it. **bibleworks** should then be
+   listed under Local MCP servers, and its tools are available in any chat.
 
 ## BibleWorks settings this relies on
 
@@ -158,6 +165,7 @@ Set once in BibleWorks (search panel → Copy ▾ → Copy Format Options):
 | `test_bw.py` | End-to-end checks against a running BibleWorks |
 | `diag_copy.py` | One-off clipboard diagnostic used to find the copy problem |
 | `setup.bat`, `print_config.py`, `requirements.txt` | Setup |
+| `CHANGELOG.md` | What changed, and the problems found while testing |
 | `docs/USER_GUIDE.md` | Everyday use: what to ask Claude, tips, troubleshooting |
 | `docs/DEVELOPMENT.md` | How BibleWorks 9 is driven, and what was learned building this |
 

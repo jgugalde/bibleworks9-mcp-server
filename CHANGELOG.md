@@ -1,0 +1,43 @@
+# Changelog
+
+## 1.0.0 — 2026-12-18
+
+First working release, tested end to end with BibleWorks 9.0.005f.1 and the Claude desktop
+app on Windows (24 of 24 checks in `test_bw.py`).
+
+### Tools
+`bw_status`, `bw_search`, `bw_search_versions`, `bw_list_versions`, `bw_results_text`,
+`bw_set_version`, `bw_goto`, `bw_command`, `bw_analysis`, `bw_transliterate`,
+`bw_convert_greek`, `bw_inspect`.
+
+### Languages and versions
+- English (about 40 Bibles plus other English texts), Spanish (11), Greek (37), Hebrew,
+  Aramaic and Syriac (27), Latin (7) and Greek manuscript transcriptions (26), with search
+  groups such as `english_major`, `greek_nt` and `targums`.
+- Greek and Hebrew can be written in Unicode; they are converted to BibleWorks
+  transliteration. Spanish accents are kept, with a hint when a word without accents is not
+  found.
+
+### Problems found and fixed while testing
+- **BibleWorks closed** when the command line (`CCCLEDIT`, a custom control) received a
+  standard select-all message. The server now sends it keystrokes only.
+- **Greek searches were read as verse references** when the text was put in directly; a
+  leading `.` only means "search" when typed. Commands are now typed.
+- **Hit counts were not found**: they are in BibleWorks' own `BWStatic` labels, not a
+  Windows status bar. Singular counts ("1 verse") were also missed at first.
+- **"Cannot be found" messages blocked later steps**: BibleWorks uses its own `BWDialog`
+  windows as well as standard ones. Both are now recognised and closed with OK/No.
+- **Verse copies stopped at random points**: the server closed BibleWorks' short-lived copy
+  window, cancelling the copy. During a copy it now leaves every window alone except the
+  "Ready to transfer N verses" prompt, and it never closes a Cancel-only window.
+- **Analysis pane Hebrew was garbled**: it is Windows-1255 inside the RTF copy; the RTF reader
+  now decodes each font with its own character set. Greek uses the BWGRKL font encoding,
+  which is converted to Unicode.
+- **Passages came back in the last search's version**: BibleWorks setting changed to "Search
+  version only" for Copy Browse Window Verses; the verse-list reference format was restored
+  to `<version> <book> <chapter>:<verse>`.
+- **Version switches could fail silently**: `set_version` now checks the version label and
+  retries once.
+
+### Not yet possible
+- Pointing at a word in the Browse window to fill the Analysis pane.

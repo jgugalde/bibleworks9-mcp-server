@@ -3,9 +3,12 @@
     .venv\\Scripts\\python test_bw.py            run the checks
     .venv\\Scripts\\python test_bw.py inspect    only list BibleWorks' controls
 
-The checks switch the search version and run two searches, as a person would.
+It runs 24 checks the way a person would: English, Greek, Hebrew and Spanish searches
+(typed and in Unicode), reference and verse-text copies, a "not found" message, a passage
+with morphology, the Analysis pane, and multi-version comparisons. It switches BibleWorks'
+search version as it goes. Leave the keyboard and mouse alone while it runs.
 Everything printed is also saved to test_output.txt, and the control list to
-inspect_output.txt, in this folder.
+inspect_output.txt, in this folder (both are git-ignored: they contain Bible text).
 """
 
 import os
