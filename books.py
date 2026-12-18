@@ -37,6 +37,7 @@ _REF = re.compile(r"^\s*(?:(?P<num>[1-3])\s*)?(?P<name>[^\d:]+?)\s*(?P<rest>\d.*
 
 
 def _plain(text: str) -> str:
+    """Lower case without accents or a trailing period: 'Génesis.' -> 'genesis'."""
     text = unicodedata.normalize("NFD", text)
     return "".join(c for c in text if unicodedata.category(c) != "Mn").lower().strip(" .")
 

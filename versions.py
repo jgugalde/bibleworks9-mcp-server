@@ -216,7 +216,9 @@ HEBREW_CODES = set(HEBREW_ARAMAIC_SYRIAC)
 
 
 def summary() -> str:
+    """All version codes and names by language, plus the search groups, as text for ``bw_list_versions``."""
     def block(title, table):
+        """One titled section of codes and names."""
         return title + ":\n" + "\n".join(f"  {code}  {name}" for code, name in table.items())
 
     return "\n\n".join([

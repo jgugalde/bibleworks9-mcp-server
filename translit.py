@@ -29,6 +29,7 @@ _HEBREW_RUN = re.compile(r"[\u05d0-\u05ea\ufb1d-\ufb4f][\u0591-\u05c7\u05d0-\u05
 
 
 def _greek(word: str) -> str:
+    """One Greek word in BibleWorks transliteration, without accents or breathings."""
     out = []
     for ch in unicodedata.normalize("NFD", word.lower()):
         if unicodedata.combining(ch):
@@ -38,6 +39,7 @@ def _greek(word: str) -> str:
 
 
 def _hebrew(word: str) -> str:
+    """One Hebrew word in BibleWorks transliteration, without vowel points (sin and shin told apart)."""
     word = unicodedata.normalize("NFD", word)
     out = []
     for i, ch in enumerate(word):
@@ -58,6 +60,7 @@ def _hebrew(word: str) -> str:
 
 
 def needs_conversion(query: str) -> bool:
+    """True if the query contains Greek or Hebrew letters."""
     return bool(_GREEK_RUN.search(query) or _HEBREW_RUN.search(query))
 
 

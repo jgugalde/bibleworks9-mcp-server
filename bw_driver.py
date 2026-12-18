@@ -71,6 +71,7 @@ class BWError(Exception):
 
 
 class GUITHREADINFO(ctypes.Structure):
+    """Windows GUITHREADINFO structure, used to find which BibleWorks control has keyboard focus."""
     _fields_ = [
         ("cbSize", wintypes.DWORD),
         ("flags", wintypes.DWORD),
@@ -101,11 +102,13 @@ user32.GetOpenClipboardWindow.restype = wintypes.HWND
 
 
 def _addr(buf) -> int:
+    """Memory address of a ctypes buffer, for passing it in a window message."""
     return ctypes.cast(buf, ctypes.c_void_p).value or 0
 
 
 # ---------------------------------------------------------------- helpers ---
 def _find_pid() -> int:
+    """Process id of the running BibleWorks (``EXE_NAME``); BWError when it is not running."""
     for proc in psutil.process_iter(["pid", "name"]):
         if (proc.info.get("name") or "").lower() == EXE_NAME:
             return proc.info["pid"]
@@ -113,6 +116,7 @@ def _find_pid() -> int:
 
 
 def _top_windows(pid: int, visible_only: bool = True) -> list[int]:
+    """Top-level windows of process ``pid`` (only visible ones unless ``visible_only`` is False)."""
     found: list[int] = []
 
     def cb(hwnd, _):
@@ -127,6 +131,7 @@ def _top_windows(pid: int, visible_only: bool = True) -> list[int]:
 
 
 def _children(hwnd: int) -> list[int]:
+    """All descendant windows (controls) of ``hwnd``; an empty list if the window is gone."""
     found: list[int] = []
 
     def cb(child, _):
@@ -141,15 +146,18 @@ def _children(hwnd: int) -> list[int]:
 
 
 def _rect(hwnd: int) -> tuple[int, int, int, int]:
+    """Screen rectangle (left, top, right, bottom) of a window."""
     return win32gui.GetWindowRect(hwnd)
 
 
 def _area(hwnd: int) -> int:
+    """Area of a window in pixels (0 for an empty rectangle)."""
     left, top, right, bottom = _rect(hwnd)
     return max(0, right - left) * max(0, bottom - top)
 
 
 def _get_text(hwnd: int) -> str:
+    """Text of a control, read with WM_GETTEXT (works between 64-bit Python and 32-bit BibleWorks)."""
     length = user32.SendMessageW(hwnd, WM_GETTEXTLENGTH, 0, 0)
     buf = ctypes.create_unicode_buffer(length + 2)
     user32.SendMessageW(hwnd, WM_GETTEXT, length + 1, _addr(buf))
@@ -169,14 +177,17 @@ WORD_LIST_CLASSES = ("POPUPWORDLISTMENU",)
 
 
 def _escape_keys(text: str) -> str:
+    """Escape the characters send_keys treats as special (``+ ^ % ~ ( ) { } [ ]``) so they are typed as is."""
     return "".join("{%s}" % c if c in "+^%~(){}[]" else c for c in text)
 
 
 def _clip_seq() -> int:
+    """The clipboard's change counter: it goes up every time any program writes to the clipboard."""
     return win32clipboard.GetClipboardSequenceNumber()
 
 
 def _open_clipboard() -> None:
+    """Open the clipboard, retrying for about a second while another program holds it."""
     for _ in range(20):
         try:
             win32clipboard.OpenClipboard()
@@ -204,17 +215,6 @@ def _read_clipboard() -> dict:
                     raw = raw.decode("utf-8" if key == "html" else "latin-1", "replace")
                 out[key] = str(raw).rstrip("\x00")
         return out
-    finally:
-        win32clipboard.CloseClipboard()
-
-
-def _write_clipboard(text: str | None) -> None:
-    if text is None:
-        return
-    _open_clipboard()
-    try:
-        win32clipboard.EmptyClipboard()
-        win32clipboard.SetClipboardData(win32con.CF_UNICODETEXT, text)
     finally:
         win32clipboard.CloseClipboard()
 
@@ -281,6 +281,7 @@ def _restore_clipboard(saved: list[tuple[int, bytes]] | None) -> None:
 
 
 def truncate(text: str, max_chars: int) -> str:
+    """Cut ``text`` at ``max_chars`` characters (0 means no limit), saying how much was cut."""
     if max_chars and len(text) > max_chars:
         return text[:max_chars] + f"\n… [cut at {max_chars} of {len(text)} characters]"
     return text
@@ -288,6 +289,12 @@ def truncate(text: str, max_chars: int) -> str:
 
 # ----------------------------------------------------------------- driver ---
 class BibleWorks:
+    """Drives one running BibleWorks 9 window, the way a person would.
+
+    Use the shared instance ``BW``. Methods that act on BibleWorks hold ``LOCK``, so requests
+    run one at a time; the connection is re-made if BibleWorks is restarted.
+    """
+
     def __init__(self) -> None:
         self.pid: int | None = None
         self.main = None
@@ -295,6 +302,7 @@ class BibleWorks:
 
     # -- window & focus ---------------------------------------------------
     def connect(self):
+        """Find BibleWorks' main window and return it as a pywinauto wrapper (reconnecting after a restart)."""
         pid = _find_pid()
         if pid != self.pid or self.main is None or not win32gui.IsWindow(self.main.handle):
             self.pid = pid
@@ -307,6 +315,7 @@ class BibleWorks:
         return self.main
 
     def focus(self) -> None:
+        """Bring BibleWorks to the front, restoring it if minimized, so keystrokes reach it."""
         main = self.connect()
         if main.is_minimized():
             main.restore()
@@ -317,9 +326,11 @@ class BibleWorks:
         time.sleep(0.15)
 
     def _main_rect(self):
+        """Screen rectangle of BibleWorks' main window."""
         return _rect(self.connect().handle)
 
     def _focused_hwnd(self) -> int | None:
+        """The BibleWorks control that has keyboard focus, or None."""
         tid, _ = win32process.GetWindowThreadProcessId(self.connect().handle)
         info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
         if not user32.GetGUIThreadInfo(tid, ctypes.byref(info)):
@@ -327,6 +338,7 @@ class BibleWorks:
         return info.hwndFocus or None
 
     def _visible_children(self, class_pattern: str) -> list[int]:
+        """Visible controls of the main window whose class name matches the regex ``class_pattern``."""
         pat = re.compile(class_pattern, re.I)
         return [
             h for h in _children(self.connect().handle)
@@ -335,10 +347,12 @@ class BibleWorks:
 
     # -- dialogs and popups ----------------------------------------------
     def _popups(self) -> set[int]:
+        """BibleWorks' other top-level windows: dialogs, menus, the word list, tooltips."""
         main = self.connect().handle
         return {h for h in _top_windows(self.pid) if h != main}
 
     def _dialog_info(self, hwnd: int) -> tuple[str, dict[str, int]]:
+        """A dialog's message text, and its buttons as {lower-case label without '&': button handle}."""
         texts, buttons = [], {}
         for child in _children(hwnd):
             cls = win32gui.GetClassName(child)
@@ -352,6 +366,7 @@ class BibleWorks:
         return " ".join(t for t in texts if t), buttons
 
     def _is_dialog(self, hwnd: int) -> bool:
+        """True for a visible standard (``#32770``) or BibleWorks (``BWDialog``) dialog window."""
         return win32gui.GetClassName(hwnd) in ("#32770", "BWDialog") and win32gui.IsWindowVisible(hwnd)
 
     def _press(self, dialog: int, button: int) -> None:
@@ -436,10 +451,12 @@ class BibleWorks:
         return [text for _, text in sorted(labels)]
 
     def status_text(self) -> str:
+        """The status bar's first label: the last search's counts, e.g. '12 verses, 3 forms, 13 hits 0.02 secs'."""
         labels = self._status_labels()
         return labels[0] if labels else ""
 
     def search_version(self) -> str:
+        """The status bar's second label: the current search version, e.g. 'KJV'."""
         labels = self._status_labels()
         return labels[1] if len(labels) > 1 else ""
 
@@ -457,6 +474,7 @@ class BibleWorks:
         return [txt for _, _, txt in sorted(found)]
 
     def status(self) -> dict:
+        """Summary for ``bw_status``: window title, status labels, search version and Browse header."""
         with LOCK:
             main = self.connect()
             return {
@@ -470,9 +488,16 @@ class BibleWorks:
 
     # -- command line ---------------------------------------------------------
     def _is_edit(self, hwnd: int | None) -> bool:
+        """True if ``hwnd`` is an edit-type control."""
         return bool(hwnd) and bool(re.search(r"edit", win32gui.GetClassName(hwnd), re.I))
 
     def find_command_line(self) -> int:
+        """The command-line control (cached).
+
+        Normally the ``CCCLEDIT`` control. Otherwise the control that gets focus when Escape is
+        pressed (BibleWorks' own shortcut), and as a last resort the edit control in the
+        command line's usual place.
+        """
         if self.cmd_hwnd and win32gui.IsWindow(self.cmd_hwnd) and win32gui.IsWindowVisible(self.cmd_hwnd):
             return self.cmd_hwnd
         known = self._visible_children(r"^CCCLEDIT$")
@@ -494,6 +519,7 @@ class BibleWorks:
         return hwnd
 
     def _command_line_by_position(self) -> int | None:
+        """Fallback: the topmost wide edit control in the upper-left of the window, where the command line sits."""
         left, top, right, bottom = self._main_rect()
         width, height = right - left, bottom - top
         best = None
@@ -505,6 +531,7 @@ class BibleWorks:
         return best
 
     def _word_list_open(self) -> bool:
+        """True while the word-completion list (``POPUPWORDLISTMENU``) is showing."""
         return any(win32gui.GetClassName(h) in WORD_LIST_CLASSES for h in self._popups())
 
     def _close_word_list(self) -> None:
@@ -562,6 +589,7 @@ class BibleWorks:
             return result
 
     def _settle(self, seconds: float) -> list[str]:
+        """Answer dialogs for ``seconds``, for commands that change no status text; returns the notes."""
         notes: list[str] = []
         deadline = time.time() + seconds
         while time.time() < deadline:
@@ -570,6 +598,11 @@ class BibleWorks:
         return notes
 
     def _wait_for_status(self, before: str, timeout: float) -> tuple[list[str], bool]:
+        """Wait up to ``timeout`` seconds for a finished search status different from ``before``.
+
+        Returns (notes, changed): changed is True when new results arrived, and False when
+        BibleWorks answered with a message or nothing changed in time.
+        """
         notes: list[str] = []
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -587,6 +620,9 @@ class BibleWorks:
 
     # -- Copy menu -------------------------------------------------------
     def _find_copy_button(self):
+        """The search panel's Copy button: its window handle, or screen (x, y) to click when
+        ``BW_COPY_BUTTON_XY`` is set or no button labelled Copy is found.
+        """
         left, top, right, bottom = self._main_rect()
         if COPY_BUTTON_XY:
             x, y = (int(v) for v in COPY_BUTTON_XY.split(","))
@@ -605,9 +641,11 @@ class BibleWorks:
         return (r - 20, b + 12)
 
     def _menu_windows(self) -> list[int]:
+        """BibleWorks' open popup menus (window class ``#32768``)."""
         return [h for h in _top_windows(self.pid) if win32gui.GetClassName(h) == "#32768"]
 
     def _wait_menu(self, count_before: int, timeout: float = 3.0) -> int:
+        """Wait for a new popup menu to open and return it; BWError after ``timeout`` seconds."""
         deadline = time.time() + timeout
         while time.time() < deadline:
             menus = self._menu_windows()
@@ -619,6 +657,7 @@ class BibleWorks:
 
     @staticmethod
     def _menu_labels(menu_hwnd: int) -> list[str | None]:
+        """Labels of an open menu's items in order (lower case, None for separators), read from its HMENU."""
         hmenu = user32.SendMessageW(menu_hwnd, MN_GETHMENU, 0, 0)
         if not hmenu:
             return []
@@ -797,6 +836,7 @@ class BibleWorks:
             return result
 
     def _restore_later(self, saved) -> None:
+        """Put the user's clipboard back after a copy; a failure is logged, never raised."""
         try:
             _restore_clipboard(saved)
         except Exception as exc:
@@ -804,14 +844,17 @@ class BibleWorks:
 
     # -- rich-text panes (Analysis, Browse) ------------------------------
     def _text_panes(self) -> list[int]:
+        """Visible rich-text (``TerClass``) controls: the Browse window and the Analysis pane."""
         return self._visible_children(r"^TerClass$")
 
     def _analysis_pane(self) -> int | None:
+        """The Analysis pane: the rightmost rich-text control in the right part of the window."""
         left, _, right, _ = self._main_rect()
         panes = [h for h in self._text_panes() if _rect(h)[0] > left + (right - left) * 0.55]
         return max(panes, key=lambda h: _rect(h)[0]) if panes else None
 
     def _browse_pane(self) -> int | None:
+        """The Browse window: the largest rich-text control in the middle of the window."""
         left, _, right, _ = self._main_rect()
         width = right - left
         panes = [h for h in self._text_panes() if left + width * 0.1 < _rect(h)[0] < left + width * 0.55]
@@ -844,6 +887,11 @@ class BibleWorks:
 
     @staticmethod
     def _convert(data: dict) -> dict:
+        """Turn a pane copy into Unicode text.
+
+        Prefers the RTF (it names each run's font, so Greek and Hebrew are known), then the
+        HTML, then a guess from the plain text; ``greek_detection`` says which was used.
+        """
         if data.get("rtf"):
             text, found = rtf_text.rtf_to_text(data["rtf"])
             if text:
@@ -855,6 +903,7 @@ class BibleWorks:
         return {"text": bwgreek.convert_mixed_text(data.get("text", "")), "greek_detection": "guess"}
 
     def read_analysis(self) -> dict:
+        """Copy the Analysis pane and return its text in Unicode, with the pane's heading (e.g. 'BNM Morphology + Gingrich')."""
         with LOCK:
             self.connect()
             pane = self._analysis_pane()
@@ -871,6 +920,7 @@ class BibleWorks:
 
     # -- diagnostics ---------------------------------------------------------
     def inspect(self, max_items: int = 300) -> str:
+        """A report of BibleWorks' windows and controls (class, text, position), for troubleshooting."""
         with LOCK:
             main = self.connect()
             left, top, right, bottom = self._main_rect()
@@ -898,6 +948,7 @@ class BibleWorks:
 
     @staticmethod
     def _describe(hwnd: int | None, origin=(0, 0)) -> str:
+        """One line describing a window: handle, class, text and rectangle relative to ``origin``."""
         if not hwnd:
             return "(none)"
         l, t, r, b = _rect(hwnd)

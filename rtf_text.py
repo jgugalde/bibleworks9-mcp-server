@@ -50,6 +50,9 @@ def rtf_runs(rtf: str) -> list[tuple[str, str]]:
     group_start = False
 
     def emit(text: str) -> None:
+        """Add a run of text: to the font name while reading the font table, otherwise to the
+        output; first drops the fallback characters that follow a ``\\uN`` escape.
+        """
         nonlocal pending_skip
         if pending_skip:
             cut = min(pending_skip, len(text))
@@ -151,6 +154,7 @@ def rtf_to_text(rtf: str) -> tuple[str, bool]:
     buf_greek = False
 
     def flush() -> None:
+        """Write the buffered run, converting it from BibleWorks' Greek font when that is its font."""
         if buf:
             chunk = "".join(buf)
             out.append(bwgreek.bw_to_unicode(chunk) if buf_greek else chunk)

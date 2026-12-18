@@ -62,6 +62,7 @@ def bw_to_unicode(text: str, punct: bool = True) -> str:
     n = len(text)
 
     def literal(ch: str) -> str:
+        """A character outside a Greek word: Greek punctuation (``PUNCT``) when ``punct`` is on, else as is."""
         return PUNCT.get(ch, ch) if punct else ch
 
     for i, ch in enumerate(text):
@@ -183,6 +184,7 @@ _BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tab
 
 
 class _FontAwareParser(HTMLParser):
+    """HTML parser that converts only the text set in BibleWorks' Greek font, following the font tags."""
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.stack: list[tuple[str, str]] = []  # (tag, script) script: "" | "greek" | "hebrew"
@@ -191,6 +193,7 @@ class _FontAwareParser(HTMLParser):
 
     @staticmethod
     def _script_from_attrs(attrs: list[tuple[str, str | None]]) -> str:
+        """'greek', 'hebrew' or 'latin' from a tag's font attributes, or '' when it names no font."""
         blob = " ".join(f"{k}={v}" for k, v in attrs if v).lower()
         if re.search(r"bwgrk|greek|grk", blob):
             return "greek"
@@ -201,12 +204,14 @@ class _FontAwareParser(HTMLParser):
         return ""
 
     def _current(self) -> str:
+        """Script of the innermost open tag that names one ('' outside any font tag)."""
         for _, script in reversed(self.stack):
             if script:
                 return script
         return ""
 
     def handle_starttag(self, tag, attrs):
+        """Note the tag's font, and start a new line for block tags."""
         if tag in _BLOCK:
             self.parts.append("\n")
         if tag in ("br", "hr", "img", "meta", "link", "input"):
@@ -217,6 +222,7 @@ class _FontAwareParser(HTMLParser):
         self.stack.append((tag, "" if script == "latin" and not self._current() else script))
 
     def handle_endtag(self, tag):
+        """Close the tag (and any unclosed tags inside it), and end the line for block tags."""
         if tag in _BLOCK:
             self.parts.append("\n")
         for idx in range(len(self.stack) - 1, -1, -1):
@@ -225,6 +231,7 @@ class _FontAwareParser(HTMLParser):
                 break
 
     def handle_data(self, data):
+        """Keep text, converting it to Unicode when it is in the Greek font."""
         if self._current() == "greek":
             self.parts.append(bw_to_unicode(data))
         else:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.2 — 2026-12-18
+
+- Every function and class now has a docstring (79 added across the driver, the server,
+  the converters and the test scripts).
+- Removed `_write_clipboard`, no longer used since 1.4.0 restores the whole clipboard.
+
 ## 1.4.1 — 2026-12-18
 
 Documentation for the public release.

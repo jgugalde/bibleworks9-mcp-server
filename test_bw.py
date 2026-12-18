@@ -24,12 +24,14 @@ _log = open(os.path.join(HERE, "test_output.txt"), "w", encoding="utf-8")
 
 
 def say(text=""):
+    """Print a line and save it to test_output.txt."""
     print(text)
     _log.write(text + "\n")
     _log.flush()
 
 
 def step(name, fn):
+    """Run one check, print its result or error, and return True if it passed."""
     say(f"\n=== {name}")
     try:
         result = fn()
@@ -52,6 +54,7 @@ def expect(value, wanted):
 
 
 def write_inspect():
+    """Save BibleWorks' control list to inspect_output.txt and return it."""
     try:
         report = BW.inspect(max_items=600)
     except Exception as exc:
@@ -62,6 +65,7 @@ def write_inspect():
 
 
 def main():
+    """Run all checks (or only the control list with the ``inspect`` argument) and print the score."""
     if len(sys.argv) > 1 and sys.argv[1] == "inspect":
         say(write_inspect())
         return

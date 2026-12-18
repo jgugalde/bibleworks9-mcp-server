@@ -35,12 +35,14 @@ HTML_FORMAT = win32clipboard.RegisterClipboardFormat("HTML Format")
 
 
 def say(text=""):
+    """Print a line and save it to robust_output.txt."""
     print(text)
     _log.write(text + "\n")
     _log.flush()
 
 
 def step(name, fn):
+    """Run one check, print its result or error, and return True if it passed."""
     say(f"\n=== {name}")
     try:
         say(str(fn())[:1500])
@@ -54,6 +56,7 @@ def step(name, fn):
 
 
 def expect(value, wanted):
+    """Fail the check unless ``value`` equals ``wanted``."""
     if value != wanted:
         raise BWError(f"expected {wanted!r}, got {value!r}")
     return f"{value!r} as expected"
@@ -72,6 +75,7 @@ def clip_set(items):
 
 
 def clip_get(fmt):
+    """The clipboard's data in format ``fmt``, or None when it has none."""
     bw_driver._open_clipboard()
     try:
         if not win32clipboard.IsClipboardFormatAvailable(fmt):
@@ -82,6 +86,7 @@ def clip_get(fmt):
 
 
 def clip_count():
+    """How many formats are on the clipboard."""
     bw_driver._open_clipboard()
     try:
         try:
@@ -137,6 +142,7 @@ def leftover_message():
 
 
 def minimized():
+    """Minimize BibleWorks, then search: the search must still work."""
     win32gui.ShowWindow(BW.connect().handle, win32con.SW_MINIMIZE)
     time.sleep(1.0)
     result = server.bw_search(".faith", version="kjv")
@@ -144,11 +150,13 @@ def minimized():
 
 
 def mouse_moving(runs=3):
+    """Run a Greek morphology search ``runs`` times while the mouse moves over the Browse window."""
     pane = BW._browse_pane()
     left, top, right, bottom = bw_driver._rect(pane)
     stop = threading.Event()
 
     def wiggle():
+        """Move the mouse around the Browse window until told to stop."""
         i = 0
         while not stop.is_set():
             x = left + 40 + (i * 37) % max(1, right - left - 80)
@@ -168,6 +176,7 @@ def mouse_moving(runs=3):
 
 
 def not_running():
+    """Pretend BibleWorks is not running: bw_status must say so clearly."""
     saved = (bw_driver.EXE_NAME, BW.pid, BW.main)
     bw_driver.EXE_NAME = "no-such-program.exe"
     BW.pid = BW.main = None
@@ -179,6 +188,7 @@ def not_running():
 
 
 def main():
+    """Run all checks, then put the user's clipboard back."""
     users_clipboard = bw_driver._save_clipboard()
     say(f"Saved your clipboard ({len(users_clipboard or [])} formats); it is put back at the end.")
     marker = "BibleWorks clipboard test: ünïcödé ἀγάπη חֶסֶד"

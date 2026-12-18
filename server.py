@@ -70,6 +70,7 @@ DEFAULT_MAX_RESULTS = 2000
 
 
 def _too_many(verses, max_results: int) -> str | None:
+    """Explanation for a results list that is too long to copy, or None when it is within ``max_results``."""
     if verses and verses > max_results:
         return (
             f"{verses} verses is more than max_results={max_results}, so the list was not copied "
@@ -103,6 +104,7 @@ def _tidy_hebrew_morph(text: str) -> str:
 
 
 def _fail(exc: Exception) -> dict:
+    """Error result for a tool: BibleWorks errors as written, anything else with its type (and logged)."""
     if isinstance(exc, BWError):
         return {"ok": False, "error": str(exc)}
     logging.exception("unexpected error")
@@ -111,6 +113,7 @@ def _fail(exc: Exception) -> dict:
 
 def _counts(status: str) -> dict:
     # A search with no hits shows "No Matches in Specified Range" instead of "0 verses".
+    """Verse, form and hit counts from the status bar ('12 verses, 3 forms, 13 hits'; 'No Matches' gives zeros)."""
     if re.search(r"\bno match", status, re.I):
         return {"verses": 0, "forms": 0, "hits": 0}
     out = {}
@@ -236,6 +239,7 @@ def bw_list_versions() -> dict:
 
 
 def _resolve_versions(spec: str) -> list[str]:
+    """Version codes from a group name or a list of codes and groups, without duplicates, in order."""
     spec = spec.strip().lower()
     if spec in versions.GROUPS:
         return list(versions.GROUPS[spec])

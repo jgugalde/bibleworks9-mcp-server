@@ -28,12 +28,14 @@ user32.GetOpenClipboardWindow.restype = ctypes.c_void_p
 
 
 def say(text=""):
+    """Print a line and save it to the output file."""
     print(text)
     out.write(text + "\n")
     out.flush()
 
 
 def who(hwnd):
+    """Program name and window class of ``hwnd``, e.g. 'bw900.exe (#32770)'."""
     if not hwnd:
         return "-"
     try:
@@ -45,6 +47,7 @@ def who(hwnd):
 
 
 def clipboard_history_setting():
+    """Windows' clipboard-history setting (Win+V) from the registry, or 'not set'."""
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Clipboard") as key:
             return winreg.QueryValueEx(key, "EnableClipboardHistory")[0]
@@ -53,6 +56,7 @@ def clipboard_history_setting():
 
 
 def other_clipboard_programs():
+    """Running clipboard managers and text expanders that could interfere with copies."""
     names = {"ditto.exe", "clipclip.exe", "clipboardfusion.exe", "clipx.exe", "1clipboard.exe",
              "copyq.exe", "clipjump.exe", "arsclip.exe", "clipmate.exe", "phrase express.exe",
              "phraseexpress.exe", "textexpander.exe", "beeftext.exe", "launchy.exe", "powertoys.exe",
