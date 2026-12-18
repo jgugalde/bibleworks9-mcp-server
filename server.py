@@ -61,6 +61,29 @@ Spanish versions installed here: r60 (Reina-Valera 1960), r95 (Reina-Valera 1995
 """
 
 _SPANISH = {"r60", "r95", "rva", "srv", "rvg", "lba", "nbh", "nvi", "cab", "bnp", "per"}
+_HEBREW_VERSIONS = set(versions.HEBREW_ARAMAIC_SYRIAC)
+_HEB = "\u0590-\u05FF\uFB1D-\uFB4F"
+_HEB_RE = re.compile(f"[{_HEB}]")
+_MORPH_PAIR = re.compile(r"(@[A-Za-z0-9\-]+(?:\+[A-Za-z0-9]+)?)\s*(\([^)]*\))?\s*([" + _HEB + r"]+)")
+
+
+def _tidy_hebrew_morph(text: str) -> str:
+    """Put a Hebrew morphology verse (WTM) back in reading order.
+
+    BibleWorks copies these right-to-left verses with each parsing code before its word
+    and the reference after the first code ("@Pd+... (Psalm 23:6 WTM)אַךְ @ncmsa+...טוֹב").
+    This returns "אַךְ@Pd+... טוֹב@ncmsa+... (Psalm 23:6 WTM)", like Greek morphology.
+    Anything that does not match that shape exactly is returned unchanged.
+    """
+    s = text.strip()
+    if not s.startswith("@") or not _HEB_RE.search(s):
+        return text
+    pairs = _MORPH_PAIR.findall(s)
+    if not pairs or len(pairs) != s.count("@"):
+        return text
+    ref = next((r for _, r, _ in pairs if r), "")
+    return (" ".join(f"{w}{c}" for c, _, w in pairs) + (" " + ref if ref else "")).strip()
+
 
 
 def _fail(exc: Exception) -> dict:
@@ -115,6 +138,18 @@ def bw_search(query: str, version: str = "", include_text: bool = False, max_cha
                     "Spanish searches need exact accents and ñ (corazón, Señor, también). "
                     "Retry with the accents, or replace the uncertain letter with ? (.coraz?n) "
                     "or end the word with * (.coraz*)."
+                )
+            elif "@" in typed and (
+                _HEB_RE.search(query)
+                or version.strip().lower() in _HEBREW_VERSIONS
+                or BW.search_version().strip().lower() in _HEBREW_VERSIONS
+            ):
+                error["hint"] = (
+                    "Hebrew searches with a parsing code (@...) can't be entered from outside "
+                    "BibleWorks: in a Hebrew version its command line turns @ and the code "
+                    "into Hebrew letters. Search the lemma instead (.חֶסֶד in WTM finds every "
+                    "form), or build the search in BibleWorks' Graphical Search Engine. "
+                    "Greek parsing codes work (.πιστεύω@via* in BNM)."
                 )
             return error
         counts = _counts(result["status_bar"])
@@ -373,7 +408,7 @@ def bw_goto(reference: str, version: str = "", max_verses: int = 60, max_chars: 
             "verses": len(texts),
             "browse_header": BW.browse_header(),
             "notes": notes,
-            "text": truncate("\n".join(texts), max_chars),
+            "text": truncate("\n".join(_tidy_hebrew_morph(t) for t in texts), max_chars),
         }
         if version_warning:
             out["version_warning"] = version_warning

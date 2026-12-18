@@ -3,9 +3,10 @@
     .venv\\Scripts\\python test_bw.py            run the checks
     .venv\\Scripts\\python test_bw.py inspect    only list BibleWorks' controls
 
-It runs 24 checks the way a person would: English, Greek, Hebrew and Spanish searches
+It runs 33 checks the way a person would: English, Greek, Hebrew and Spanish searches
 (typed and in Unicode), reference and verse-text copies, a "not found" message, a passage
-with morphology, the Analysis pane, and multi-version comparisons. It switches BibleWorks'
+with morphology, the Analysis pane, and multi-version comparisons. The last nine compare
+with known counts (they fail if BibleWorks gives a different number). It switches BibleWorks'
 search version as it goes. Leave the keyboard and mouse alone while it runs.
 Everything printed is also saved to test_output.txt, and the control list to
 inspect_output.txt, in this folder (both are git-ignored: they contain Bible text).
@@ -41,6 +42,13 @@ def step(name, fn):
         say(f"ERROR: {type(exc).__name__}: {exc}")
         _log.write(traceback.format_exc())
     return False
+
+
+def expect(value, wanted):
+    """Fail the step unless value equals wanted."""
+    if value != wanted:
+        raise BWError(f"expected {wanted!r}, got {value!r}")
+    return f"{value!r} as expected"
 
 
 def write_inspect():
@@ -83,6 +91,27 @@ def main():
         step("Greek NT editions compared: .λόγος", lambda: server.bw_search_versions(".λόγος", "bnt byz wht", include_references=False)["summary"]),
         step("Same search in KJV, ESV and NIV: 'everlasting life",
              lambda: server.bw_search_versions("'everlasting life", "kjv esv niv", include_references=False)["summary"]),
+        # Known answers (BibleWorks 9 texts as installed here).
+        step("Greek parsing code .πιστεύω@via* in BNM (expect 52 verses)",
+             lambda: expect(server.bw_search(".πιστεύω@via*", version="bnm")["counts"].get("verses"), 52)),
+        step("Greek participles .ἀγαπάω@vp* in BNM (expect 34 verses)",
+             lambda: expect(server.bw_search(".ἀγαπάω@vp*", version="bnm")["counts"].get("verses"), 34)),
+        step("Unknown version code xyz is reported",
+             lambda: expect(bool(BW.set_version("xyz").get("warning")), True)),
+        step("Passage across chapters Rom 8:38-9:2 in KJV (expect 4 verses)",
+             lambda: expect(server.bw_goto("Rom 8:38-9:2", version="kjv")["verses"], 4)),
+        step("Whole chapter Ps 23 (expect 6 verses)",
+             lambda: expect(server.bw_goto("Ps 23")["verses"], 6)),
+        step("Hebrew lemma .חֶסֶד in WTM (expect 245 verses)",
+             lambda: expect(server.bw_search(".חֶסֶד", version="wtm")["counts"].get("verses"), 245)),
+        step("WTM verse in reading order: Ps 23:6 starts אַךְ, ends with the reference",
+             lambda: (lambda t: expect(t.startswith("אַךְ@") and t.endswith("(Psalm 23:6 WTM)"), True))(
+                 server.bw_goto("Ps 23:6", version="wtm")["text"])),
+        step("Hebrew parsing-code search returns a hint",
+             lambda: expect("hint" in server.bw_search(".חֶסֶד@ncmsc*", version="wtm"), True)),
+        step("'everlasting life in KJV, NKJ, ESV (expect 11, 13, 1)",
+             lambda: expect(server.bw_search_versions("'everlasting life", "kjv nkj esv", include_references=False)["summary"],
+                            {"kjv": 11, "nkj": 13, "esv": 1})),
     ]
     say(f"\n{sum(results)} of {len(results)} checks passed.")
     write_inspect()

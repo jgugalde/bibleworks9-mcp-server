@@ -12,7 +12,7 @@ search panel's Copy menu, and reads the clipboard and the program's own status l
 BibleWorks 9 must be open while you use it.
 
 **Status:** working. Tested with BibleWorks 9.0.005f.1, Python 3.14 (64-bit) and the Claude
-desktop app on Windows; all 24 checks in `test_bw.py` pass. See the [changelog](CHANGELOG.md).
+desktop app on Windows; all 33 checks in `test_bw.py` pass. See the [changelog](CHANGELOG.md).
 
 ## What you can ask Claude
 
@@ -54,7 +54,7 @@ The `query` is ordinary BibleWorks command-line text:
 | `/word1 word2` | verses with any of the words |
 | `'a phrase` | the exact phrase |
 | `.dik*`, `.coraz?n` | wildcards: any letters / one letter |
-| `.λόγος@nnmsn` | in a morphology version, a form with a parsing code |
+| `.πιστεύω@via*` | in a Greek morphology version (BNM), forms with a parsing code. Hebrew parsing codes can't be entered from outside BibleWorks: search the lemma in WTM instead (`.חֶסֶד`) |
 
 ### Greek and Hebrew
 
@@ -94,8 +94,9 @@ default limit is 15 versions per call.
    ```
    .venv\Scripts\python test_bw.py
    ```
-   It runs 24 checks (English, Greek, Hebrew and Spanish searches, copies, passages, the
-   Analysis pane, multi-version search) and saves `test_output.txt` and `inspect_output.txt`.
+   or double-click `run_tests.bat`. It runs 33 checks (English, Greek, Hebrew and Spanish
+   searches, copies, passages, the Analysis pane, multi-version search; the last nine against
+   known counts) and saves `test_output.txt` and `inspect_output.txt`.
    Leave the keyboard and mouse alone while it runs.
 5. **Add it to Claude.** In the Claude desktop app open Settings and the **Local MCP servers**
    section (or Settings → Developer → Edit Config when Developer Mode is on) and add, inside

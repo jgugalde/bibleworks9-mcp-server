@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0 — 2026-12-18
+
+- **Hebrew morphology passages read in order.** BibleWorks copies a WTM verse right to left,
+  with each parsing code before its word and the reference after the first code.
+  `bw_goto` now returns `אַךְ@Pd+… טוֹב@ncmsa+… (Psalm 23:6 WTM)`, like Greek morphology.
+- **Hebrew parsing-code searches explained.** They can't be entered from outside BibleWorks
+  (see docs/DEVELOPMENT.md, "Not possible yet"); `bw_search` now says so and suggests the
+  lemma search, which works (`.חֶסֶד` in WTM: 245 verses).
+- **Test suite: 33 checks.** Nine new checks compare with known counts and fail on a
+  different number: Greek parsing codes, an unknown version code, passages across chapters
+  and whole chapters, a Hebrew lemma, the WTM verse order, the Hebrew hint, and a
+  three-version comparison. `run_tests.bat` runs the suite with a double-click.
+  Result on the reference machine: 33 of 33.
+- Tested live: multi-version searches (English and `greek_nt_critical`, with the switch back
+  to the starting version) and the Analysis pane with a Hebrew word (Holladay).
+
 ## 1.1.1 — 2026-12-18
 
 Fixes from a full live test of every tool.

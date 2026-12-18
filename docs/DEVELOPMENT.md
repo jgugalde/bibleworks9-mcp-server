@@ -98,7 +98,7 @@ clicks. `ctypes` prototypes are declared so handles are passed correctly.
 
 ## Testing
 
-`test_bw.py` runs against the real program (24 checks). Results on the reference machine:
+`test_bw.py` runs against the real program (33 checks; the last nine fail on a wrong count). Results on the reference machine:
 
 | Check | Expected |
 |---|---|
@@ -114,6 +114,13 @@ clicks. `ctypes` prototypes are declared so handles are passed correctly.
 | WTT `.אֱלֹהִים` (Unicode) | 635 verses, 680 hits |
 | KJV / ESV / NIV `'everlasting life` | 11 / 1 / 1 verses |
 | Joh 3:16 after switching to BNM | Greek with lemma@parsing for each word |
+| BNM `.πιστεύω@via*` / `.ἀγαπάω@vp*` | 52 verses (9 forms, 53 hits) / 34 verses (14 forms, 37 hits) |
+| KJV `Rom 8:38-9:2` / `Ps 23` | 4 verses / 6 verses |
+| WTM `.חֶסֶד` (lemma) | 245 verses, 23 forms, 255 hits (WTT, exact form: 77) |
+| WTM `Ps 23:6` | `אַךְ@Pd+…` first, `(Psalm 23:6 WTM)` last |
+| WTM `.חֶסֶד@ncmsc*` | not found, with the Hebrew parsing-code hint |
+| KJV / NKJ / ESV `'everlasting life` | 11 / 13 / 1 verses |
+| BNT, GNT, WHT, TIS, TRG2 / MET `.λόγος` | 65 verses each / 67 |
 
 `diag_copy.py` records clipboard activity during one copy; it found the copy-cancelling bug.
 `test_bw.py inspect` writes the control list, the first thing to read when BibleWorks
@@ -133,6 +140,15 @@ behaves differently.
 - Record notable changes in `CHANGELOG.md`.
 
 ## Not possible yet
+
+- **Hebrew searches with a parsing code** (`.xsd@ncmsc*` in WTM). In a Hebrew version the
+  command line maps typed keys to Hebrew: `@` becomes final pe and the code becomes Hebrew
+  letters. Pasting keeps the code in Latin but BibleWorks still reports "not found", even
+  for the exact text that works when picked from the word list, so the list inserts
+  something that can't be reproduced from outside. `bw_search` answers with a hint
+  (search the lemma, or use the Graphical Search Engine). Greek parsing codes work.
+- **Holladay's romanized Hebrew** in the Analysis pane (`µ¹zût` for ḥāzût) uses a
+  transliteration font that is not converted yet; the Hebrew itself is correct.
 
 - Pointing at a word in the Browse window to fill the Analysis pane: `TerClass` exposes no
   word positions. A future version could locate words from a screenshot.
