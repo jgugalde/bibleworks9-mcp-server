@@ -51,7 +51,7 @@ Greek and Hebrew may be written in Unicode (.λόγος  .אֱלֹהִים  'ἐ
   Use a Greek version (bnt, bnm, byz, lxt ...) for Greek and a Hebrew one (wtt, wtm ...) for
   Hebrew; morphology editions (bnm, wtm, ...) also accept @ parsing codes.
 Version codes: any version installed in BibleWorks, e.g. kjv nkj esv nas nau niv nrs nlt net
-  (English), bnm bgt bnt (Greek), wtm (Hebrew). bw_list_versions lists all ~70 installed here.
+  (English), bnm bgt bnt (Greek), wtm (Hebrew). bw_list_versions lists all ~170 installed here.
 Spanish versions installed here: r60 (Reina-Valera 1960), r95 (Reina-Valera 1995), rva
   (Reina-Valera Actualizada 1989), srv (Reina-Valera 1909), rvg (Reina Valera Gómez), lba
   (La Biblia de las Américas), nbh (Nueva Biblia de los Hispanos), nvi (Nueva Versión
