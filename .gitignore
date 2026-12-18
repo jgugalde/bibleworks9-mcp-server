@@ -10,3 +10,4 @@ diag_output.txt
 
 # Packaged copies
 *.zip
+_to_delete/

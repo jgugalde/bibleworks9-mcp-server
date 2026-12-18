@@ -100,6 +100,9 @@ def bw_search(query: str, version: str = "", include_text: bool = False, max_cha
                 warnings.append(switched["warning"])
         typed = translit.to_bibleworks(query)
         result = BW.run_command(typed, wait_for_status=True)
+        if result["status_changed"] is False and not result.get("bibleworks_message"):
+            # Nothing happened: run it once more before reporting old results.
+            result = BW.run_command(typed, wait_for_status=True)
         notes += result["notes"]
         if typed != query:
             notes.append(f"Typed as BibleWorks transliteration: {typed}")
@@ -132,7 +135,10 @@ def bw_search(query: str, version: str = "", include_text: bool = False, max_cha
         if include_text:
             out["text"] = truncate(BW.copy_verses_with_text(counts.get("verses")).strip(), max_chars)
         if result["status_changed"] is False:
-            out["warning"] = "The status bar did not change; these may be the previous search's results."
+            out["warning"] = (
+                "The status bar did not change after two tries. If this is a repeat of the last "
+                "search the results are right; otherwise they are the previous search's results."
+            )
         return out
     except Exception as exc:
         return _fail(exc)

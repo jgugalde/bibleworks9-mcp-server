@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.1 — 2026-12-18
+
+Fixes from a full live test of every tool.
+
+- **Morphology searches did not run** (e.g. `.πιστεύω@via*` in BNM). After typing, the server
+  pressed Escape whenever any new BibleWorks window had appeared, meaning to close the
+  word-completion list. When the list had already closed (it closes after `@...*`) or the
+  new window was the WORDTIP gloss that follows the mouse, Escape cleared the whole command
+  line instead, Enter ran nothing, and the previous search's results came back. The server
+  now presses Escape only while the word list (`POPUPWORDLISTMENU`) is showing.
+- `bw_search` runs the command once more when the status bar does not change, and words
+  its warning to say the results may belong to the previous search.
+- `bw_set_version` no longer tries a second time after BibleWorks has answered with a
+  message (an unknown code such as `xyz`).
+
 ## 1.1.0 — 2026-12-18
 
 - `bw_goto` returns whole passages: verse ranges (`Rom 8:28-30`), ranges across chapters

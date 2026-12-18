@@ -158,6 +158,10 @@ def _get_text(hwnd: int) -> str:
 
 
 
+# Window class of the word-completion list that opens under the command line.
+WORD_LIST_CLASSES = ("POPUPWORDLISTMENU",)
+
+
 def _escape_keys(text: str) -> str:
     return "".join("{%s}" % c if c in "+^%~(){}[]" else c for c in text)
 
@@ -423,9 +427,19 @@ class BibleWorks:
                     best = h
         return best
 
-    def _dismiss_new_popups(self, before: set[int]) -> None:
-        new = [h for h in self._popups() - before if not self._is_dialog(h) and win32gui.GetClassName(h) != "#32768"]
-        if new:
+    def _word_list_open(self) -> bool:
+        return any(win32gui.GetClassName(h) in WORD_LIST_CLASSES for h in self._popups())
+
+    def _close_word_list(self) -> None:
+        """Close the word-completion list if it is showing, so Enter runs the typed text.
+
+        Only the word list is closed: Escape on the command line with no list open
+        clears the whole line, so any other window (the WORDTIP gloss that follows the
+        mouse, a list that already closed by itself) must not trigger it.
+        """
+        for _ in range(2):
+            if not self._word_list_open():
+                return
             send_keys("{ESC}")
             time.sleep(0.2)
 
@@ -436,7 +450,6 @@ class BibleWorks:
             self.focus()
             notes = self.handle_dialogs()
             before_status = self.status_text()
-            before_popups = self._popups()
             send_keys("{ESC}")  # BibleWorks' own shortcut to the command line
             time.sleep(0.2)
             if self._focused_hwnd() != hwnd:
@@ -450,7 +463,7 @@ class BibleWorks:
             send_keys("{END}+{HOME}{DEL}")
             send_keys(_escape_keys(command), with_spaces=True, pause=0.02)
             time.sleep(0.35)
-            self._dismiss_new_popups(before_popups)
+            self._close_word_list()
             send_keys("{ENTER}")
 
             has_status = bool(before_status) or bool(self.status_text())
@@ -657,7 +670,7 @@ class BibleWorks:
                 if current.lower() == code.lower():
                     result["search_version"] = current
                     return result
-                if attempt == 0:
+                if attempt == 0 and "bibleworks_message" not in result:
                     time.sleep(0.5)
                     result = self.run_command(code, wait_for_status=False)
             result["search_version"] = self.search_version().strip()

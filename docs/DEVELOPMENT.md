@@ -23,8 +23,12 @@ BibleWorks 9.0.005f.1 on Windows with the Claude desktop app.
 
 - Escape moves the cursor to the command line. With the word list open, Escape closes the
   list and keeps the text; with no list open, **Escape clears the line**.
-- While typing, BibleWorks shows a word-completion list. The server types the command, closes
-  the list with Escape only if a new popup window appeared, then presses Enter.
+- While typing, BibleWorks shows a word-completion list, a top-level window of class
+  `POPUPWORDLISTMENU`. The server types the command, presses Escape only while that window is
+  showing, then presses Enter. It must not react to other windows: the `WORDTIP` gloss
+  appears whenever the mouse rests on a word, and the list closes by itself after some
+  input (`.pisteuw@via*`), so an Escape sent then clears the line.
+- The command line's text can't be read back (`GetWindowText` returns '' on `CCCLEDIT`).
 - In a Greek or Hebrew version a leading `.` only means "search" when it is typed. Text put
   in with `WM_SETTEXT` is read as Greek, where `.` is an accent, and BibleWorks reports
   "Could not find the verse reference".
