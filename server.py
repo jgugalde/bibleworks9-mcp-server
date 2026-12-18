@@ -14,6 +14,7 @@ from mcp.server.fastmcp import FastMCP
 
 logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
+import books  # noqa: E402
 import bw_driver  # noqa: E402
 import bwgreek  # noqa: E402
 import translit  # noqa: E402
@@ -62,6 +63,21 @@ Spanish versions installed here: r60 (Reina-Valera 1960), r95 (Reina-Valera 1995
 
 _SPANISH = {"r60", "r95", "rva", "srv", "rvg", "lba", "nbh", "nvi", "cab", "bnp", "per"}
 _HEBREW_VERSIONS = set(versions.HEBREW_ARAMAIC_SYRIAC)
+
+# BibleWorks copies result lists at about 50 references a second, so large lists are not
+# copied unless asked for.
+DEFAULT_MAX_RESULTS = 2000
+
+
+def _too_many(verses, max_results: int) -> str | None:
+    if verses and verses > max_results:
+        return (
+            f"{verses} verses is more than max_results={max_results}, so the list was not copied "
+            f"(BibleWorks copies about 50 references a second: this one would take about "
+            f"{max(1, round(verses / 50 / 60))} min). Narrow the search (more words, a phrase, a "
+            "form instead of a lemma) or raise max_results."
+        )
+    return None
 _HEB = "\u0590-\u05FF\uFB1D-\uFB4F"
 _HEB_RE = re.compile(f"[{_HEB}]")
 _MORPH_PAIR = re.compile(r"(@[A-Za-z0-9\-]+(?:\+[A-Za-z0-9]+)?)\s*(\([^)]*\))?\s*([" + _HEB + r"]+)")
@@ -94,6 +110,9 @@ def _fail(exc: Exception) -> dict:
 
 
 def _counts(status: str) -> dict:
+    # A search with no hits shows "No Matches in Specified Range" instead of "0 verses".
+    if re.search(r"\bno match", status, re.I):
+        return {"verses": 0, "forms": 0, "hits": 0}
     out = {}
     for key in ("verses", "forms", "hits"):
         m = re.search(rf"(\d[\d,]*)\s+{key[:-1]}s?\b", status)
@@ -112,7 +131,13 @@ def bw_status() -> dict:
         return _fail(exc)
 
 
-def bw_search(query: str, version: str = "", include_text: bool = False, max_chars: int = 30000) -> dict:
+def bw_search(
+    query: str,
+    version: str = "",
+    include_text: bool = False,
+    max_chars: int = 30000,
+    max_results: int = DEFAULT_MAX_RESULTS,
+) -> dict:
     try:
         notes = []
         warnings = []
@@ -166,6 +191,11 @@ def bw_search(query: str, version: str = "", include_text: bool = False, max_cha
         if counts.get("verses") == 0:
             out["references"] = ""
             return out
+        too_many = _too_many(counts.get("verses"), max_results)
+        if too_many:
+            out["references"] = ""
+            out["note"] = too_many
+            return out
         out["references"] = truncate(BW.copy_from_menu("copy verse list (no text)", False).strip(), max_chars)
         if include_text:
             out["text"] = truncate(BW.copy_verses_with_text(counts.get("verses")).strip(), max_chars)
@@ -186,6 +216,8 @@ Args:
     version: optional search version code to switch to first (e.g. "bnm", "nkj", "wtm", "r60").
     include_text: also return the full text of every matching verse (Unicode).
     max_chars: cut long text at this length.
+    max_results: above this many verses only the counts are returned; copying a list
+        takes about a second per 50 references (default 2000).
 """ + SYNTAX_HELP
 mcp.tool()(bw_search)
 
@@ -221,6 +253,7 @@ def bw_search_versions(
     include_text: bool = False,
     max_versions: int = 15,
     max_chars: int = 40000,
+    max_results: int = DEFAULT_MAX_RESULTS,
 ) -> dict:
     """Run the same search in several versions and compare the hits, e.g. how often
     'everlasting life' appears in KJV, NKJ, ESV, NIV and NLT.
@@ -237,6 +270,7 @@ def bw_search_versions(
         include_references: return each version's list of matching references.
         include_text: also return each version's verse text (long; use for a few versions).
         max_versions: safety limit; each version takes about 3-5 seconds.
+        max_results: a version with more hits than this gets counts only.
     Afterwards BibleWorks is switched back to the search version it started with.
     """
     try:
@@ -262,7 +296,10 @@ def bw_search_versions(
                 continue
             row["status_bar"] = result["status_bar"]
             row["counts"] = _counts(result["status_bar"])
-            if row["counts"].get("verses") and (include_references or include_text) and budget > 0:
+            too_many = _too_many(row["counts"].get("verses"), max_results)
+            if too_many and (include_references or include_text):
+                row["note"] = too_many
+            elif row["counts"].get("verses") and (include_references or include_text) and budget > 0:
                 if include_references:
                     refs = BW.copy_from_menu("copy verse list (no text)", False).strip()
                     row["references"] = truncate(refs, budget)
@@ -292,11 +329,17 @@ def bw_search_versions(
 
 
 @mcp.tool()
-def bw_results_text(max_chars: int = 30000) -> dict:
+def bw_results_text(max_chars: int = 30000, max_results: int = DEFAULT_MAX_RESULTS) -> dict:
     """Return the full text (Unicode) of every verse in the current search results list,
-    in the search version."""
+    in the search version. Above max_results verses (default 2000) nothing is copied:
+    copying takes about a second per 50 verses."""
     try:
         expected = _counts(BW.status_text()).get("verses")
+        if expected == 0:
+            return {"ok": True, "text": "", "note": "The last search found no verses."}
+        too_many = _too_many(expected, max_results)
+        if too_many:
+            return {"ok": False, "error": too_many}
         return {"ok": True, "text": truncate(BW.copy_verses_with_text(expected).strip(), max_chars)}
     except Exception as exc:
         return _fail(exc)
@@ -321,18 +364,26 @@ _REFERENCE = re.compile(
 )
 
 
+# Books with a single chapter: "Jude 24-25" means verses, as BibleWorks reads it (Jude 1:24).
+# Judges (Jdg, Judg) and Philippians (Phil) must not match.
+_ONE_CHAPTER = re.compile(r"^(?:ob(?:a|ad|adiah)?|phl?m|phile(?:m|mon)?|[23]\s*j(?:n|o|oh|ohn)|jude?)\.?$", re.I)
+
+
 def _parse_reference(reference: str):
     """Split a reference into (book, c1, v1, c2, v2); None when it is not a plain reference."""
     m = _REFERENCE.match(reference)
     if not m:
         return None
+    book = m["book"].strip()
     c1 = int(m["c1"])
     v1 = int(m["v1"]) if m["v1"] else None
     v2 = int(m["v2"]) if m["v2"] else None
     c2 = int(m["c2"]) if m["c2"] else None
+    if v1 is None and c2 is None and _ONE_CHAPTER.match(book):  # "Jude 24-25", "Phm 4"
+        return book, 1, c1, None, v2
     if v1 is None and v2 is not None:  # "Rom 8-9": whole chapters
         c2, v2 = v2, None
-    return m["book"].strip(), c1, v1, c2, v2
+    return book, c1, v1, c2, v2
 
 
 def _browse_position():
@@ -378,7 +429,9 @@ def bw_goto(reference: str, version: str = "", max_verses: int = 60, max_chars: 
     """Show a passage in the Browse window and return its text (Unicode).
 
     Accepts a verse ("Joh 3:16"), a range ("Rom 8:28-30"), a range across chapters
-    ("Rom 8:38-9:2") or whole chapters ("Ps 23", "Rom 8-9"). Ranges are copied one verse at
+    ("Rom 8:38-9:2") or whole chapters ("Ps 23", "Rom 8-9"). In one-chapter books a bare
+    number is a verse ("Jude 24-25"). Spanish book names work too ("Juan 3:16",
+    "1 Corintios 13:4-7"); BibleWorks itself only knows English names. Ranges are copied one verse at
     a time (about 2-3 seconds per verse), up to max_verses.
     In a morphology version such as BNM each word comes with its lemma and parsing code.
 
@@ -391,15 +444,20 @@ def bw_goto(reference: str, version: str = "", max_verses: int = 60, max_chars: 
         version_warning = None
         if version:
             version_warning = BW.set_version(version).get("warning")
-        parsed = _parse_reference(reference)
+        english, book_note = books.english_reference(reference)
+        parsed = _parse_reference(english)
         single = parsed is None or (parsed[2] is not None and parsed[3] is None and parsed[4] is None)
         if single:
-            result = BW.run_command(reference.strip(), wait_for_status=False)
+            # A parsed verse is sent as "Book c:v" (so "Jude 24" goes as "Jude 1:24").
+            command = f"{parsed[0]} {parsed[1]}:{parsed[2]}" if parsed else english.strip()
+            result = BW.run_command(command, wait_for_status=False)
             if result.get("bibleworks_message"):
                 return {"ok": False, "reference": reference, "error": "BibleWorks: " + result["bibleworks_message"]}
             texts, notes = [BW.copy_from_menu("copy browse window verses", True).strip()], result["notes"]
         else:
             texts, notes = _passage(*parsed, max_verses=max_verses)
+        if book_note:
+            notes = [book_note] + list(notes)
             if not texts:
                 return {"ok": False, "reference": reference, "error": "No verses found. " + " ".join(notes)}
         out = {

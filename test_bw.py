@@ -3,9 +3,9 @@
     .venv\\Scripts\\python test_bw.py            run the checks
     .venv\\Scripts\\python test_bw.py inspect    only list BibleWorks' controls
 
-It runs 33 checks the way a person would: English, Greek, Hebrew and Spanish searches
+It runs 40 checks the way a person would: English, Greek, Hebrew and Spanish searches
 (typed and in Unicode), reference and verse-text copies, a "not found" message, a passage
-with morphology, the Analysis pane, and multi-version comparisons. The last nine compare
+with morphology, the Analysis pane, and multi-version comparisons. The last sixteen compare
 with known counts (they fail if BibleWorks gives a different number). It switches BibleWorks'
 search version as it goes. Leave the keyboard and mouse alone while it runs.
 Everything printed is also saved to test_output.txt, and the control list to
@@ -112,6 +112,21 @@ def main():
         step("'everlasting life in KJV, NKJ, ESV (expect 11, 13, 1)",
              lambda: expect(server.bw_search_versions("'everlasting life", "kjv nkj esv", include_references=False)["summary"],
                             {"kjv": 11, "nkj": 13, "esv": 1})),
+        step("No hits: .Melchizedek Goliath in KJV (expect 0 verses, no hang)",
+             lambda: expect(server.bw_search(".Melchizedek Goliath", version="kjv")["counts"].get("verses"), 0)),
+        step("NOT search .faith !works in KJV (expect 216 verses)",
+             lambda: expect(server.bw_search(".faith !works", version="kjv")["counts"].get("verses"), 216)),
+        step("Wildcard .bapti* in KJV (expect 91 verses)",
+             lambda: expect(server.bw_search(".bapti*", version="kjv")["counts"].get("verses"), 91)),
+        step("Large result .and in KJV: counts only, list not copied",
+             lambda: (lambda r: expect((r["counts"].get("verses"), len(r["references"]), "note" in r), (23875, 0, True)))(
+                 server.bw_search(".and", version="kjv"))),
+        step("One-chapter book: Jude 24-25 (expect 2 verses)",
+             lambda: expect(server.bw_goto("Jude 24-25", version="kjv")["verses"], 2)),
+        step("Spanish book name: Juan 3:16 in R60 (expect amó)",
+             lambda: expect("amó Dios al mundo" in server.bw_goto("Juan 3:16", version="r60")["text"], True)),
+        step("Spanish numbered book: 1 Corintios 13:4-7 in R60 (expect 4 verses)",
+             lambda: expect(server.bw_goto("1 Corintios 13:4-7")["verses"], 4)),
     ]
     say(f"\n{sum(results)} of {len(results)} checks passed.")
     write_inspect()

@@ -12,7 +12,7 @@ search panel's Copy menu, and reads the clipboard and the program's own status l
 BibleWorks 9 must be open while you use it.
 
 **Status:** working. Tested with BibleWorks 9.0.005f.1, Python 3.14 (64-bit) and the Claude
-desktop app on Windows; all 33 checks in `test_bw.py` pass. See the [changelog](CHANGELOG.md).
+desktop app on Windows; all 40 checks in `test_bw.py` pass. See the [changelog](CHANGELOG.md).
 
 ## What you can ask Claude
 
@@ -94,9 +94,11 @@ default limit is 15 versions per call.
    ```
    .venv\Scripts\python test_bw.py
    ```
-   or double-click `run_tests.bat`. It runs 33 checks (English, Greek, Hebrew and Spanish
-   searches, copies, passages, the Analysis pane, multi-version search; the last nine against
-   known counts) and saves `test_output.txt` and `inspect_output.txt`.
+   or double-click `run_tests.bat`. It runs 40 checks (English, Greek, Hebrew and Spanish
+   searches, copies, passages, the Analysis pane, multi-version search; the last sixteen
+   against known counts) and saves `test_output.txt` and `inspect_output.txt`.
+   `run_robust.bat` runs 8 more checks: your clipboard is kept, and BibleWorks minimized,
+   a message left open or the mouse moving don't upset it.
    Leave the keyboard and mouse alone while it runs.
 5. **Add it to Claude.** In the Claude desktop app open Settings and the **Local MCP servers**
    section (or Settings → Developer → Edit Config when Developer Mode is on) and add, inside

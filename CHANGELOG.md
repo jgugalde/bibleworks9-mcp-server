@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.4.0 — 2026-12-18
+
+Robustness and clipboard (new `test_robust.py`, run with `run_robust.bat`: 8 of 8).
+
+- **Your clipboard is fully restored.** Only plain text was saved and put back, so formatting,
+  images or copied files were replaced (and an image left an empty clipboard). Every format
+  is now saved and restored, and an empty clipboard stays empty.
+- **A BibleWorks message left open could not be closed.** The server brings the main window
+  forward first, and a posted button click is ignored by a dialog that is not active, so
+  searches failed with "a dialog open that the server could not close". Buttons are now
+  pressed with the dialog's own command (WM_COMMAND), with an activate-and-click fallback.
+- **Dialogs are never accepted by default.** A window with OK and Cancel is closed with
+  Cancel (a settings window's OK would save it); the order is No, Cancel, Close, OK.
+- Tested: searching with BibleWorks minimized, the mouse moving over the Browse window
+  during a Greek morphology search, and BibleWorks not running (clear message).
+
+## 1.3.0 — 2026-12-18
+
+Fixes from edge-case testing (passages, very large results, searches with no hits).
+
+- **Searches with no hits hung for a minute.** BibleWorks shows "No Matches in Specified
+  Range" instead of "0 verses"; the server did not recognise it and waited for a copy that
+  never came. It now returns 0 verses at once (`bw_search`, `bw_search_versions`,
+  `bw_results_text`).
+- **Very large results.** BibleWorks copies result lists at about 50 references a second
+  (`.and` in KJV, 23,875 verses, would take 8 minutes), and the server gave up after 60
+  seconds while BibleWorks kept copying in the background. Now: above `max_results` (default
+  2000) only the counts are returned, with a note; below it the server waits while
+  BibleWorks' progress window is open (up to `BW_COPY_MAX_WAIT`, 300 s), and if it does give
+  up it presses Cancel so BibleWorks is not left copying.
+- **One-chapter books.** `Jude 24-25` was read as chapters 24-25. In Obadiah, Philemon,
+  2 John, 3 John and Jude a bare number is now a verse, as BibleWorks reads it.
+- **Spanish book names** in `bw_goto` (`Juan 3:16`, `1 Corintios 13:4-7`, `Apocalipsis 22`).
+  BibleWorks only accepts English names; new `books.py` translates them, with a note.
+- The Browse header no longer includes a stray one-letter value (`ã`).
+- A large search briefly shows an in-between status before its counts; the server took that
+  as the result (verse count None). It now waits for a finished status ("N verses" or
+  "No Matches").
+- Test suite: 40 checks; seven new ones for the above plus NOT (`.faith !works`) and
+  wildcard (`.bapti*`) searches. Result on the reference machine: 40 of 40.
+
 ## 1.2.0 — 2026-12-18
 
 - **Hebrew morphology passages read in order.** BibleWorks copies a WTM verse right to left,

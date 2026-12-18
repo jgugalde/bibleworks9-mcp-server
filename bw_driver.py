@@ -158,6 +158,12 @@ def _get_text(hwnd: int) -> str:
 
 
 
+# Longest wait for one copy while BibleWorks shows its progress window (seconds).
+COPY_MAX_WAIT = float(os.environ.get("BW_COPY_MAX_WAIT", "300"))
+
+# Status text of a finished search.
+FINAL_STATUS = re.compile(r"\d[\d,]*\s+verses?\b|\bno match", re.I)
+
 # Window class of the word-completion list that opens under the command line.
 WORD_LIST_CLASSES = ("POPUPWORDLISTMENU",)
 
@@ -213,13 +219,65 @@ def _write_clipboard(text: str | None) -> None:
         win32clipboard.CloseClipboard()
 
 
-def _save_clipboard() -> str | None:
+# Clipboard formats that hold GDI handles rather than memory. They can't be copied as bytes;
+# Windows rebuilds CF_BITMAP and the like from CF_DIB, which is kept.
+_GDI_FORMATS = {
+    win32con.CF_BITMAP, win32con.CF_METAFILEPICT, win32con.CF_PALETTE, win32con.CF_ENHMETAFILE,
+    win32con.CF_OWNERDISPLAY, win32con.CF_DSPBITMAP, win32con.CF_DSPMETAFILEPICT,
+    win32con.CF_DSPENHMETAFILE,
+}
+
+
+def _save_clipboard() -> list[tuple[int, bytes]] | None:
+    """Copy everything on the clipboard (text, formatting, images, copied files ...).
+
+    Returns (format, bytes) pairs, an empty list for an empty clipboard, or None when
+    restoring is turned off or the clipboard can't be read.
+    """
     if not RESTORE_CLIPBOARD:
         return None
     try:
-        return _read_clipboard()["text"]
-    except Exception:
+        _open_clipboard()
+    except BWError:
         return None
+    saved: list[tuple[int, bytes]] = []
+    seen = 0
+    try:
+        fmt = 0
+        while True:
+            fmt = win32clipboard.EnumClipboardFormats(fmt)
+            if not fmt:
+                break
+            seen += 1
+            if fmt in _GDI_FORMATS or 0x0200 <= fmt <= 0x03FF:  # private and GDI-object ranges
+                continue
+            try:
+                data = win32clipboard.GetGlobalMemory(win32clipboard.GetClipboardDataHandle(fmt))
+            except Exception:
+                continue
+            saved.append((fmt, data))
+        if seen and not saved and win32clipboard.IsClipboardFormatAvailable(win32con.CF_UNICODETEXT):
+            # Nothing could be copied as raw memory: keep at least the text.
+            saved.append((win32con.CF_UNICODETEXT, win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)))
+    finally:
+        win32clipboard.CloseClipboard()
+    return saved
+
+
+def _restore_clipboard(saved: list[tuple[int, bytes]] | None) -> None:
+    """Put back what _save_clipboard copied (an empty list empties the clipboard)."""
+    if saved is None:
+        return
+    _open_clipboard()
+    try:
+        win32clipboard.EmptyClipboard()
+        for fmt, data in saved:
+            try:
+                win32clipboard.SetClipboardData(fmt, data)
+            except Exception as exc:
+                log.warning("could not restore clipboard format %s: %s", fmt, exc)
+    finally:
+        win32clipboard.CloseClipboard()
 
 
 def truncate(text: str, max_chars: int) -> str:
@@ -296,11 +354,29 @@ class BibleWorks:
     def _is_dialog(self, hwnd: int) -> bool:
         return win32gui.GetClassName(hwnd) in ("#32770", "BWDialog") and win32gui.IsWindowVisible(hwnd)
 
+    def _press(self, dialog: int, button: int) -> None:
+        """Press a button of a BibleWorks dialog.
+
+        A posted BM_CLICK is ignored when the dialog is not the active window, which is the
+        case once the server has brought the main window forward. So the dialog is sent the
+        button's own command (WM_COMMAND with its control ID), which works either way; if the
+        dialog is still there, it is activated and the button clicked as a fallback.
+        """
+        ctrl_id = win32gui.GetDlgCtrlID(button) & 0xFFFF
+        win32api.PostMessage(dialog, win32con.WM_COMMAND, ctrl_id, button)
+        time.sleep(0.3)
+        if win32gui.IsWindow(dialog) and win32gui.IsWindowVisible(dialog):
+            try:
+                HwndWrapper(dialog).set_focus()
+            except Exception:
+                pass
+            win32api.PostMessage(button, win32con.BM_CLICK, 0, 0)
+
     def handle_dialogs(self, transfer_only: bool = False) -> list[str]:
         """Answer BibleWorks' own prompts (standard #32770 and its own BWDialog).
 
         "Ready to transfer N verses" is answered Yes. Any other message is read and
-        closed with No, OK or Close (never Yes), or with Escape when no button can be
+        closed with No, Cancel, Close or OK, in that order (never Yes), or with Escape when no button can be
         seen. A window whose only button is Cancel is a progress window and is left
         alone: closing it cancels the work in progress. With transfer_only (used while
         a copy is running) every window except the transfer prompt is left alone,
@@ -314,7 +390,7 @@ class BibleWorks:
             text = " ".join(text.split())
             low = text.lower()
             if "transfer" in low and "yes" in buttons:
-                win32api.PostMessage(buttons["yes"], win32con.BM_CLICK, 0, 0)
+                self._press(hwnd, buttons["yes"])
                 notes.append(f"Answered Yes to: {text}")
                 time.sleep(0.3)
                 continue
@@ -322,9 +398,10 @@ class BibleWorks:
                 continue
             if set(buttons) == {"cancel"} or (not text and not buttons):
                 continue  # progress window, or a window still being built
-            close = next((buttons[b] for b in ("no", "ok", "close") if b in buttons), None)
+            # Never accept: No before Cancel (a settings window's OK would save it), OK only when alone.
+            close = next((buttons[b] for b in ("no", "cancel", "close", "ok") if b in buttons), None)
             if close is not None:
-                win32api.PostMessage(close, win32con.BM_CLICK, 0, 0)
+                self._press(hwnd, close)
             else:
                 # No readable buttons: Escape closes a message without accepting anything.
                 try:
@@ -375,7 +452,7 @@ class BibleWorks:
             l, t, r, b = _rect(h)
             if left + width * 0.15 < l < left + width * 0.75 and t < top + height * 0.2:
                 txt = "".join(c for c in _get_text(h) if c.isprintable()).strip()
-                if txt and txt != "?":
+                if txt and txt != "?" and (len(txt) > 1 or txt.isdigit()):
                     found.append((t, l, txt))
         return [txt for _, _, txt in sorted(found)]
 
@@ -500,7 +577,9 @@ class BibleWorks:
             if any(n.startswith("BibleWorks said:") for n in notes):
                 return notes, False  # BibleWorks answered with a message instead of results
             current = self.status_text()
-            if current and current != before:
+            # Accept only a finished search's status ("N verses ..." or "No Matches ..."): a
+            # large search first shows an in-between text, which must not be taken as the result.
+            if current and current != before and FINAL_STATUS.search(current):
                 time.sleep(0.2)
                 return notes, True
             time.sleep(0.2)
@@ -629,14 +708,51 @@ class BibleWorks:
                     self._restore_later(saved)
             return data if return_all else data["text"]
 
+    def _progress_windows(self) -> list[tuple[int, int]]:
+        """BibleWorks' progress windows ("Now transferring N references..."): a dialog whose
+        only button is Cancel. Returns (window, Cancel button) pairs."""
+        found = []
+        for hwnd in self._popups():
+            if self._is_dialog(hwnd):
+                _, buttons = self._dialog_info(hwnd)
+                if set(buttons) == {"cancel"}:
+                    found.append((hwnd, buttons["cancel"]))
+        return found
+
+    def cancel_progress(self) -> bool:
+        """Press Cancel on any BibleWorks progress window. True if one was open."""
+        windows = self._progress_windows()
+        for window, cancel in windows:
+            self._press(window, cancel)
+        if windows:
+            time.sleep(0.5)
+        return bool(windows)
+
     def _wait_clipboard(self, seq: int, timeout: float) -> dict:
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        """Wait for the copy to reach the clipboard.
+
+        Long copies run at about 50 references a second behind a progress window, so the
+        wait goes on past `timeout` while that window is open, up to COPY_MAX_WAIT. If the
+        copy still has not arrived, BibleWorks' copy is cancelled so it is not left running.
+        """
+        start = time.time()
+        deadline = start + timeout
+        while True:
             self.handle_dialogs(transfer_only=True)
             if _clip_seq() != seq:
-                return self._stable_clipboard(deadline)
+                return self._stable_clipboard(max(deadline, time.time() + 5))
+            now = time.time()
+            if now >= deadline:
+                if now - start < COPY_MAX_WAIT and self._progress_windows():
+                    time.sleep(0.5)
+                    continue
+                if self.cancel_progress():
+                    raise BWError(
+                        f"BibleWorks was still copying after {int(now - start)} seconds, so the copy "
+                        "was cancelled. Narrow the search or copy fewer verses."
+                    )
+                raise BWError("BibleWorks did not copy anything (no results, or the menu changed).")
             time.sleep(0.15)
-        raise BWError("BibleWorks did not copy anything (no results, or the menu changed).")
 
     def _stable_clipboard(self, deadline: float, quiet: float = 1.2) -> dict:
         """Read the clipboard once, after BibleWorks has stopped writing to it.
@@ -680,9 +796,9 @@ class BibleWorks:
             )
             return result
 
-    def _restore_later(self, saved: str) -> None:
+    def _restore_later(self, saved) -> None:
         try:
-            _write_clipboard(saved)
+            _restore_clipboard(saved)
         except Exception as exc:
             log.warning("could not restore clipboard: %s", exc)
 

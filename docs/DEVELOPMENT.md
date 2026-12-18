@@ -98,7 +98,7 @@ clicks. `ctypes` prototypes are declared so handles are passed correctly.
 
 ## Testing
 
-`test_bw.py` runs against the real program (33 checks; the last nine fail on a wrong count). Results on the reference machine:
+`test_bw.py` runs against the real program (40 checks; the last sixteen fail on a wrong count). Results on the reference machine:
 
 | Check | Expected |
 |---|---|
@@ -121,6 +121,22 @@ clicks. `ctypes` prototypes are declared so handles are passed correctly.
 | WTM `.חֶסֶד@ncmsc*` | not found, with the Hebrew parsing-code hint |
 | KJV / NKJ / ESV `'everlasting life` | 11 / 13 / 1 verses |
 | BNT, GNT, WHT, TIS, TRG2 / MET `.λόγος` | 65 verses each / 67 |
+| KJV `.Melchizedek Goliath` | "No Matches in Specified Range": 0 verses, returned at once |
+| KJV `.faith` / `.faith !works` / `.bapti*` | 231 / 216 / 91 verses |
+| KJV `.and` | 23,875 verses: counts only, list not copied (`max_results`) |
+| KJV `Jude 24-25`; R60 `Juan 3:16`, `1 Corintios 13:4-7` | 2 verses; John 3:16 (amó); 4 verses |
+
+BibleWorks copies result lists at about 50 references a second, behind a "BibleWorks List
+Copy" window with only a Cancel button. Closing that window cancels the copy, so the
+server leaves it alone while waiting and presses Cancel only when it gives up.
+
+`test_robust.py` (`run_robust.bat`) checks the clipboard (plain and formatted text, an image
+and an empty clipboard must survive a search or passage) and awkward states (BibleWorks
+minimized, a message left open, the mouse moving over the Browse window, BibleWorks not
+running). It writes `robust_output.txt`. Result on the reference machine: 8 of 8.
+
+Dialog buttons are pressed with `WM_COMMAND` and the button's control ID: a posted
+`BM_CLICK` is ignored by a dialog that is not the active window.
 
 `diag_copy.py` records clipboard activity during one copy; it found the copy-cancelling bug.
 `test_bw.py inspect` writes the control list, the first thing to read when BibleWorks
